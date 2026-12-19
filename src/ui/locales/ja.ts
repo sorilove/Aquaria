@@ -9,6 +9,7 @@ export const ja: Locale = {
   webgl: 'WebGL 2に対応したブラウザーで開き直してください。',
   reload: '再読み込み',
   language: '言語',
+  autoLanguage: 'ブラウザーの言語を使用',
   panels: {
     tanks: '水槽を選ぶ',
     fish: '生き物',

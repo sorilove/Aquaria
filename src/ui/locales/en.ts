@@ -9,6 +9,7 @@ export const en: Locale = {
   webgl: 'Open Aquaria in a browser that supports WebGL 2.',
   reload: 'Reload',
   language: 'Language',
+  autoLanguage: 'Use browser language',
   panels: {
     tanks: 'Choose a tank',
     fish: 'Animals',

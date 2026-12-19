@@ -9,6 +9,7 @@ export const zhCN: Locale = {
   webgl: '请使用支持 WebGL 2 的浏览器重新打开。',
   reload: '重新加载',
   language: '语言',
+  autoLanguage: '使用浏览器语言',
   panels: {
     tanks: '选择水族箱',
     fish: '生物',

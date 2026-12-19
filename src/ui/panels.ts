@@ -251,7 +251,10 @@ export function soundOptions(app: Aquarium, enabled: boolean) {
 export function options(app: Aquarium, confirm: boolean) {
   const t = app.text
   const qualities = ['auto', 'high', 'low'] as const
-  return `<div class="languageLabel" id="language-label">${icon('Languages')}${t.language}</div>
+  return `<div class="languageLabel">
+      <span id="language-label">${icon('Languages')}${t.language}</span>
+      ${switches('autoLanguage', t.autoLanguage, app.save.autoLanguage)}
+    </div>
     <div class="languages" role="group" aria-labelledby="language-label">${languageList
       .map(
         (id) =>

@@ -1,6 +1,6 @@
 import type { Aquarium } from '../app.ts'
 import { isDevice } from '../world/catalog.ts'
-import { isLanguage, type Language } from '../language.ts'
+import { isLanguage, languageSettings, type Language } from '../language.ts'
 import { localizeDocument } from './locales/index.ts'
 import type { Kind, Tank, Prop, Settings } from '../world/catalog.ts'
 import type { Animal } from '../world/life.ts'
@@ -101,11 +101,13 @@ export class Controls {
       <div id="toast" role="status" aria-live="polite" hidden></div>`
     this.touchPilot()
   }
-  private changeLanguage(language: Language) {
+  private changeLanguage(choice: Language | undefined, action: string) {
     const a = this.app
-    if (a.save.language === language) return
-    a.save.language = language
-    localizeDocument(language)
+    const next = languageSettings(choice)
+    // Selecting the current language explicitly also pins it for future launches.
+    if (a.save.language === next.language && a.save.autoLanguage === next.autoLanguage) return
+    Object.assign(a.save, next)
+    localizeDocument(next.language)
     // Only replace the HUD contents. The canvas, simulation, sound and input
     // listeners on the HUD container stay live.
     clearTimeout(this.timer)
@@ -113,7 +115,7 @@ export class Controls {
     this.renderHud()
     this.paint()
     this.sync()
-    $('button[data-act="language:' + language + '"]').focus({ preventScroll: true })
+    $('button[data-act="' + action + '"]').focus({ preventScroll: true })
     a.persist(true)
   }
   toast(message: string) {
@@ -329,8 +331,11 @@ export class Controls {
     }
     const item = a.room.items.find((i) => i.uid === Number(arg))
     switch (cmd) {
+      case 'autoLanguage':
+        this.changeLanguage(a.save.autoLanguage ? a.save.language : undefined, cmd)
+        return
       case 'language':
-        if (isLanguage(arg)) this.changeLanguage(arg)
+        if (isLanguage(arg)) this.changeLanguage(arg, token)
         return
       case 'close':
         this.open('')

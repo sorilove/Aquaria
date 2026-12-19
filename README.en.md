@@ -11,7 +11,7 @@ Build a 3D aquarium in your browser, then dive in. Swim alongside a discus or ta
 ## Get started
 
 1. [**Open Aquaria**][play] in a browser that supports WebGL 2. No installation or separate download is required.
-2. Aquaria starts in Korean. Select the gear in the upper right, then choose **English** in the first row under **설정 → 일반 → 언어** (Settings → General → Language). The change applies to all tanks immediately and is saved in this browser.
+2. Aquaria uses your browser’s primary language on first launch. It supports Korean, English, Japanese and Simplified Chinese. Other languages default to English. Your choice under **Settings → General → Language** takes priority. Turn on **Use browser language** to switch back to automatic selection.
 3. Select the tank name in the upper left to change the scenery. Choose **Dive** to explore underwater.
 4. Aquaria starts muted. Select the speaker in the upper right or press **M** to hear the water and bubbles.
 

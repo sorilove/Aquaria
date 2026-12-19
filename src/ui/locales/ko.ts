@@ -9,6 +9,7 @@ export const ko = {
   webgl: 'WebGL 2를 사용할 수 있는 브라우저에서 다시 열어 주세요.',
   reload: '다시 열기',
   language: '언어',
+  autoLanguage: '브라우저 언어 사용',
   panels: {
     tanks: '수조 선택',
     fish: '생물',

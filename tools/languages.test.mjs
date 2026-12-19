@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { languageList, languages, isLanguage } from '../src/language.ts'
+import { browserLanguage, languageList, languages, isLanguage, languageSettings } from '../src/language.ts'
 import { translations } from '../src/ui/locales/index.ts'
 import { restore, preset, storageKey, defaultLevels } from '../src/world/setups.ts'
 import {
@@ -69,8 +69,40 @@ test('Every language covers all menus, tabs, catalog entries and observation not
   }
 })
 
+test('The first browser language selects a supported locale or English', () => {
+  for (const [tag, expected] of [
+    ['ko', 'ko'],
+    ['KO-kr', 'ko'],
+    ['en-GB', 'en'],
+    ['ja-JP', 'ja'],
+    ['ja_JP', 'ja'],
+    ['zh', 'zh-CN'],
+    ['zh-Hans-CN', 'zh-CN'],
+    ['zh-TW', 'zh-CN'],
+    ['fr-FR', 'en'],
+    ['japanese', 'en'],
+  ]) {
+    assert.equal(browserLanguage({ language: tag }), expected)
+    assert.equal(browserLanguage({ languages: [tag, 'ko-KR'] }), expected)
+  }
+  assert.equal(browserLanguage({ languages: [], language: 'ja-JP' }), 'ja')
+  assert.equal(browserLanguage({}), 'en')
+})
+
+test('Automatic selection follows the browser until a language is chosen, even the same one', () => {
+  const automatic = languageSettings()
+  assert.deepEqual(automatic, { language: browserLanguage(), autoLanguage: true })
+  assert.deepEqual(languageSettings(automatic.language), {
+    language: automatic.language,
+    autoLanguage: false,
+  })
+})
+
 test('Language persists across tanks and older saves retain their rooms, quality and sound', () => {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const navigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  const browser = { languages: ['ja-JP'] }
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: browser })
   let saved = null
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,
@@ -82,7 +114,15 @@ test('Language persists across tanks and older saves retain their rooms, quality
     },
   })
   try {
-    assert.equal(restore().language, 'ko')
+    const first = restore()
+    assert.equal(first.language, 'ja')
+    assert.equal(first.autoLanguage, true)
+    saved = JSON.stringify(first)
+    browser.languages = ['de-DE', 'ja-JP']
+    assert.equal(restore().language, 'en')
+    saved = JSON.stringify({ ...first, ...languageSettings('ja') })
+    assert.equal(restore().language, 'ja')
+    browser.languages = ['zh-Hans']
     const old = {
       tank: 'reef',
       rooms: { reef: preset('reef'), zen: preset('zen') },
@@ -92,12 +132,21 @@ test('Language persists across tanks and older saves retain their rooms, quality
     old.rooms.reef.settings.speed = 55
     for (const value of [...languageList, undefined, null, 'fr', 'constructor', '__proto__', ['en']]) {
       saved = JSON.stringify({ ...old, language: value })
-      const expected = languageList.includes(value) ? value : 'ko'
-      assert.deepEqual(restore(), { ...old, language: expected })
+      const manual = languageList.includes(value)
+      assert.deepEqual(restore(), { ...old, language: manual ? value : 'zh-CN', autoLanguage: !manual })
     }
     saved = 'invalid JSON'
-    assert.equal(restore().language, 'ko')
+    assert.equal(restore().language, 'zh-CN')
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new Error('disabled')
+      },
+    })
+    assert.equal(restore().language, 'zh-CN')
   } finally {
+    if (navigator) Object.defineProperty(globalThis, 'navigator', navigator)
+    else delete globalThis.navigator
     if (original) Object.defineProperty(globalThis, 'localStorage', original)
     else delete globalThis.localStorage
   }

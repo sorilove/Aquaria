@@ -467,13 +467,26 @@ header > div {
   color: var(--tint);
   font-weight: 500;
 }
-.languageLabel {
+.languageLabel,
+#language-label {
   display: flex;
   gap: 7px;
   align-items: center;
-  margin: 9px 0 10px;
+}
+.languageLabel {
+  justify-content: space-between;
+  margin-bottom: 5px;
   font-size: 14px;
   font-weight: 550;
+}
+.languageLabel .switch {
+  width: auto;
+  min-height: 40px;
+  margin: 0;
+  font-size: 13px;
+}
+.languageLabel .switch i {
+  flex-shrink: 0;
 }
 .languageLabel svg {
   width: 17px;
