@@ -11,10 +11,9 @@ Build a 3D aquarium in your browser, then dive in. Swim alongside a discus or ta
 ## Get started
 
 1. [**Open Aquaria**][play] in a browser that supports WebGL 2. No installation or separate download is required.
-2. Select the tank name in the upper left to change the scenery. Choose **Explore underwater** (수중 탐험) to dive in.
-3. Aquaria starts muted. Select the speaker in the upper right or press **M** to hear the water and bubbles.
-
-The interface is in Korean. The Korean labels in this guide match the controls on screen.
+2. Aquaria starts in Korean. Select the gear in the upper right, then choose **English** in the first row under **설정 → 일반 → 언어** (Settings → General → Language). The change applies to all tanks immediately and is saved in this browser.
+3. Select the tank name in the upper left to change the scenery. Choose **Dive** to explore underwater.
+4. Aquaria starts muted. Select the speaker in the upper right or press **M** to hear the water and bubbles.
 
 **To use Aquaria offline**, save [Aquaria.html][html] and double-click it. This single file includes the images, 3D models, fonts, and sounds. The web and offline versions save your tank settings separately.
 
@@ -22,10 +21,10 @@ The interface is in Korean. The Korean labels in this guide match the controls o
 
 ## Things to try
 
-- **Follow a fish** — Select an animal, then choose **Follow** (따라가기). In the **Coral Reef** tank (산호의 바다), compare how an ocellaris clownfish and a yellow tang use their fins to stay in place.
-- **Dive underwater** — Press **V** and swim toward an air stone. Listen to how the sound changes as you approach the bubbles and turn the camera. Under **Settings → Sound** (설정 → 소리), you can adjust the volume of the water, bubbles, and equipment separately.
+- **Follow a fish** — Select an animal, then choose **Follow**. In the **Coral Reef** tank, compare how an ocellaris clownfish and a yellow tang use their fins to stay in place.
+- **Dive underwater** — Press **V** and swim toward an air stone. Listen to how the sound changes as you approach the bubbles and turn the camera. Under **Settings → Sound**, you can adjust the volume of the water, bubbles, and equipment separately.
 - **Play with light and ripples** — Press **N** to darken the room and **T** to look down at the tank. Tap the surface to make ripples and hear a splash where you touched the water.
-- **Design your own tank** — Start with one of six preset tanks or an empty tank. Pick from 29 species, including fish, turtles, seahorses, and shrimp. Decorate with a selection of 30 plants and ornaments, then add filters, lights, or other equipment from seven available types. To use your own photo as a backdrop, go to **Environment → Background and substrate** (환경 → 배경과 바닥).
+- **Design your own tank** — Start with one of six preset tanks or an empty tank. Pick from 29 species, including fish, turtles, seahorses, and shrimp. Decorate with a selection of 30 plants and ornaments, then add filters, lights, or other equipment from seven available types. To use your own photo as a backdrop, go to **Settings → General → Background & substrate**.
 
 ## Controls
 
@@ -38,11 +37,11 @@ The interface is in Korean. The Korean labels in this guide match the controls o
 | Look down from above · Toggle room lights | **T** · **N** |
 | Feed the animals · Pause or resume | **F** · **P** |
 | Mute or unmute | **M** |
-| Hide the controls | Press **H** or select **Hide controls** (화면만 보기) in the upper right. Click the screen or press **Esc** to bring them back. |
+| Hide the controls | Press **H** or select **Hide controls** in the upper right. Click the screen or press **Esc** to bring them back. |
 
 On a touchscreen, pinch to zoom. Underwater, use the joystick on the left to swim and the buttons on the right to move up or down.
 
-Aquaria saves your tank layout and volume levels in the current browser. To return to the same tank, open the same URL or file path in that browser. Some browsers restrict storage for local files. If the animation stutters, choose **Settings → General → Quality → Power saving** (설정 → 일반 → 화질 → 절전).
+Aquaria saves your tank layout and volume levels in the current browser. To return to the same tank, open the same URL or file path in that browser. Some browsers restrict storage for local files. If the animation stutters, choose **Settings → General → Quality → Power saving**.
 
 ## Development
 

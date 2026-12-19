@@ -18,6 +18,7 @@ import {
   stones,
 } from './catalog.ts'
 import type { Item, Prop, Tank, Settings, Setup, Kind } from './catalog.ts'
+import { isLanguage, type Language } from '../language.ts'
 
 export function makeItem(
   id: Prop,
@@ -438,6 +439,7 @@ export function readLevels(saved?: Partial<SoundLevels>): SoundLevels {
 }
 export interface Save {
   tank: Tank
+  language: Language
   rooms: Partial<Record<Tank, Setup>>
   quality: Quality
   sound: SoundLevels
@@ -515,6 +517,7 @@ export function restore(): Save {
       for (const id of tankList) if (data.rooms?.[id]) rooms[id] = readSetup(id, data.rooms[id])
       return {
         tank: data.tank,
+        language: isLanguage(data.language) ? data.language : 'ko',
         rooms,
         quality: ['high', 'low'].includes(data.quality) ? data.quality : 'auto',
         sound: readLevels(data.sound),
@@ -523,5 +526,5 @@ export function restore(): Save {
   } catch {
     /* Storage can be disabled. Keep the simulation usable in memory. */
   }
-  return { tank: 'forest', rooms: {}, quality: 'auto', sound: readLevels() }
+  return { tank: 'forest', language: 'ko', rooms: {}, quality: 'auto', sound: readLevels() }
 }

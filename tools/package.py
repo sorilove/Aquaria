@@ -10,6 +10,31 @@ archive = out / 'Aquaria.zip'
 pending = out / f'.Aquaria-{os.getpid()}.zip'
 launcher = '수족관 열기.command'
 
+# Keep the release guides in sync with the repository, with a local first step.
+guides = {
+    'README.md': ('개발', '압축을 푼 뒤 [Aquaria.html](Aquaria.html)을 더블클릭하세요. WebGL 2를 지원하는 브라우저에서 인터넷과 Node.js 없이 실행할 수 있습니다.'),
+    'README.en.md': ('Development', 'Unzip the folder and open [Aquaria.html](Aquaria.html) in a browser with WebGL 2. You can run it offline without Node.js.'),
+    'README.ja.md': ('開発', '解凍後、[Aquaria.html](Aquaria.html) を WebGL 2 対応のブラウザーで開きます。インターネット接続や Node.js は不要です。'),
+    'README.zh-CN.md': ('开发', '解压后，在支持 WebGL 2 的浏览器中打开 [Aquaria.html](Aquaria.html)。无需联网或安装 Node.js。'),
+}
+
+
+def offline_guide(name, development, first_step):
+    text = (root / name).read_text(encoding='utf-8')
+    guide, developer = text.split('\n## ' + development + '\n', 1)
+    # Omit the download links and the instructions for a source checkout.
+    paragraphs = []
+    for paragraph in guide.strip().split('\n\n'):
+        if paragraph.startswith('1. '):
+            paragraph = '1. ' + first_step + '\n' + paragraph.split('\n', 1)[1]
+        if '[html]' not in paragraph:
+            paragraphs.append(paragraph)
+    references = developer.split('\n[play]:', 1)[0].strip().split('\n\n')
+    credits = next(i for i, part in enumerate(references) if '](docs/checks.md)' in part)
+    paragraphs.extend(references[credits:])
+    return '\n\n'.join(paragraphs).replace('(public/credits/)', '(dist/credits/)') + '\n'
+
+
 try:
     with ZipFile(pending, 'w', ZIP_DEFLATED) as package:
         package.write(out / 'Aquaria.html', 'Aquaria/Aquaria.html')
@@ -23,22 +48,8 @@ try:
         for f in sorted((root / 'docs').glob('*.md')):
             body = f.read_text(encoding='utf-8').replace('../public/', '../dist/')
             package.writestr('Aquaria/docs/' + f.name, body)
-        # The archive opens its own copy, even without a network connection.
-        readme = (root / 'README.md').read_text(encoding='utf-8')
-        intro = """# Aquaria
-
-압축을 푼 뒤 [Aquaria.html](Aquaria.html)을 더블클릭하세요. WebGL 2를 지원하는 브라우저에서 인터넷과 Node.js 없이 실행할 수 있습니다.
-
-오른쪽 위 스피커 또는 **M**을 누르면 소리가 켜집니다. 왼쪽 위 수조 이름을 누르면 다른 수조로 이동합니다.
-
-![아마존의 아침 실행 화면](docs/aquaria.jpg)
-
-[사용 안내](docs/guide.md) · [어종별 관찰 가이드](docs/swimming.md)
-
-"""
-        intro += readme[readme.index('## 수조에서 해 볼 일'):readme.index('## 개발')]
-        intro += '[자료 출처](docs/art.md) · [검사 기록](docs/checks.md) · [이용 조건](dist/credits/) · [라이선스](LICENSE)\n'
-        package.writestr('Aquaria/README.md', intro)
+        for name, (heading, first_step) in guides.items():
+            package.writestr('Aquaria/' + name, offline_guide(name, heading, first_step))
     with ZipFile(pending) as package:
         assert package.testzip() is None
         assert package.read('Aquaria/Aquaria.html') == (out / 'Aquaria.html').read_bytes()

@@ -27,9 +27,11 @@ import type { Prop, Item, Tank, Kind } from './world/catalog.ts'
 import { visibleAt } from './scene/picking.ts'
 import { isPlant } from './scene/plants.ts'
 import { v } from './scene/geometry.ts'
+import { translations } from './ui/locales/index.ts'
+import type { Save } from './world/setups.ts'
 
 export class Aquarium {
-  save = restore()
+  save: Save
   renderer: T.WebGLRenderer
   scene = new T.Scene()
   rig = new CameraRig()
@@ -72,6 +74,9 @@ export class Aquarium {
   private pose = new T.Vector3()
   private ground = new T.Plane()
   private offset = new T.Vector3()
+  get text() {
+    return translations[this.save.language]
+  }
   get tank() {
     return this.save.tank
   }
@@ -95,7 +100,8 @@ export class Aquarium {
     this.dirty = true
   }
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, save = restore()) {
+    this.save = save
     this.renderer = new T.WebGLRenderer({
       canvas,
       antialias: false,
@@ -166,14 +172,17 @@ export class Aquarium {
       this.settings.background = 'river'
   }
 
-  persist() {
+  persist(warnIfUnavailable = false) {
     this.dirty = true
-    if (this.failedSave) return
+    if (this.failedSave) {
+      if (warnIfUnavailable) this.notify(this.text.saveError)
+      return
+    }
     try {
       localStorage.setItem(storageKey, JSON.stringify(this.save))
     } catch {
       this.failedSave = true
-      this.notify('이 브라우저에서는 변경 내용을 저장할 수 없어요.')
+      this.notify(this.text.saveError)
     }
   }
   resize() {
@@ -280,7 +289,7 @@ export class Aquarium {
   fish(k: Kind, n: number) {
     const count = this.room.counts[k] || 0
     if (n > count && countAll(this.room) >= maxAnimals) {
-      this.notify('한 수조에 최대 ' + maxAnimals + '마리까지 살 수 있어요.')
+      this.notify(this.text.animalLimit)
       return
     }
     this.room.counts[k] = clamp(n, 0, maxAnimals - countAll(this.room) + count)
@@ -306,11 +315,11 @@ export class Aquarium {
   }
   add(id: Prop) {
     if (this.room.items.length >= maxItems) {
-      this.notify('이 수조에 소품을 더 놓으려면 기존 소품을 하나 꺼내 주세요.')
+      this.notify(this.text.itemLimit)
       return
     }
     if (id === 'lamp' && this.room.items.filter((i) => i.id === 'lamp').length >= 6) {
-      this.notify('수중 조명은 수조마다 6개까지 켤 수 있어요.')
+      this.notify(this.text.lampLimit)
       return
     }
     const uid = Math.max(0, ...this.room.items.map((i) => i.uid)) + 1
@@ -419,7 +428,7 @@ export class Aquarium {
   }
   feed() {
     if (!this.life.animals.length) {
-      this.notify('생물을 먼저 넣어 주세요.')
+      this.notify(this.text.needAnimals)
       return
     }
     this.paused = false
@@ -430,7 +439,7 @@ export class Aquarium {
         ? -0.31
         : clamp(this.camera.position.z + this.pose.z * 3, -2.4, 3.21)
     const plankton = this.life.feed(x, z)
-    this.notify(plankton ? '작은 먹이를 흩뿌렸어요.' : '먹이를 뿌렸어요.')
+    this.notify(plankton ? this.text.fineFood : this.text.fed)
   }
   capture() {
     const visible = this.marker.visible
@@ -443,7 +452,7 @@ export class Aquarium {
       a.download = 'Aquaria-' + this.tank + '-' + Date.now() + '.png'
       a.click()
       setTimeout(() => URL.revokeObjectURL(a.href), 15000)
-      this.notify('수조 사진을 저장했어요.')
+      this.notify(this.text.photoSaved)
     }, 'image/png')
     this.marker.visible = visible
     this.dirty = true

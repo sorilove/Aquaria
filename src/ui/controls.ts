@@ -1,5 +1,7 @@
 import type { Aquarium } from '../app.ts'
-import { isDevice, kinds, tanks } from '../world/catalog.ts'
+import { isDevice } from '../world/catalog.ts'
+import { isLanguage, type Language } from '../language.ts'
+import { localizeDocument } from './locales/index.ts'
 import type { Kind, Tank, Prop, Settings } from '../world/catalog.ts'
 import type { Animal } from '../world/life.ts'
 import type { Quality } from '../world/setups.ts'
@@ -8,11 +10,11 @@ import { travelKeys } from '../scene/camera.ts'
 import { AquariumAudio } from './audio.ts'
 import { icon, logo } from './icons.ts'
 import {
-  panels,
+  speciesName,
   button,
   tool,
   tabbed,
-  categories,
+  isPanel,
   gallery,
   animalList,
   environment,
@@ -45,36 +47,7 @@ export class Controls {
   constructor(app: Aquarium) {
     this.app = app
     this.audio = new AquariumAudio(app)
-    $('#hud').innerHTML = `
-      <header>
-        <div class="identity"><div class="wordmark">${logo}<span>Aquaria</span></div>
-          <button class="roomName" aria-label="수조 선택" data-act="tanks"><span></span>${icon('ChevronDown')}</button>
-        </div>
-        <div class="topTools">
-          <button type="button" class="tool viewOnly" data-act="hide" aria-keyshortcuts="H" title="화면만 보기 (H)">
-            ${icon('EyeOff')}<span>화면만 보기</span>
-          </button>
-          ${tool('room', 'Moon', '실내 조명 전환', 'exterior')}${tool('overhead', 'Waves', '수조 위에서 보기', 'exterior')}${tool('display', 'Box', '수조 외관 보기', 'exterior')}${tool('pause', 'Pause', '일시정지')}${tool('sound', 'VolumeX', '소리 켜기')}
-          ${tool('capture', 'Camera', '사진 저장', 'photo')}${tool('full', 'Maximize', '전체 화면', 'full')}
-          ${tool('options', 'Settings', '설정')}
-        </div>
-      </header>
-      <nav id="dock" aria-label="수조 조작">
-        ${button('fish', '생물', 'Fish', 'action')}${button('decor', '꾸미기', 'Sprout', 'action')}
-        ${button('gear', '장비', 'Filter', 'action')}${button('water', '환경', 'Sun', 'action')}
-        <i class="bar"></i>
-        ${button('feed', '먹이 주기', 'Food', 'action')}
-        ${button('dive', '수중 탐험', 'Dive', 'dive')}
-      </nav>
-      <aside class="glass" id="panel" aria-label="수조 편집" hidden></aside>
-      <section id="card" class="glass" hidden aria-label="생물 정보"></section>
-      <div id="assist" hidden></div>
-      <div id="joystick" aria-label="이동 조이스틱"><i></i></div>
-      <div id="vertical">${tool('up', 'ArrowUp', '상승')}${tool('down', 'ArrowDown', '하강')}</div>
-      <div id="recenter">${tool('home', 'Focus', '기본 시점')}</div>
-      <div id="diveBar">${button('leave', '수조 밖으로', 'ArrowLeft', 'exit')}${tool('help', 'CircleHelp', '조작 방법')}</div>
-      <div id="info" hidden></div>
-      <div id="toast" role="status" aria-live="polite" hidden></div>`
+    this.renderHud()
     app.notify = (message) => this.toast(message)
     app.frameHook = () => this.tick()
     const hud = $('#hud')
@@ -91,9 +64,57 @@ export class Controls {
     })
     this.bindKeys()
     this.bindCanvas()
-    this.touchPilot()
     document.addEventListener('fullscreenchange', () => this.sync())
     this.sync()
+  }
+  private renderHud() {
+    const t = this.app.text
+    $('#hud').innerHTML = `
+      <header>
+        <div class="identity"><div class="wordmark">${logo}<span>Aquaria</span></div>
+          <button class="roomName" aria-label="${t.panels.tanks}" data-act="tanks"><span></span>${icon('ChevronDown')}</button>
+        </div>
+        <div class="topTools">
+          <button type="button" class="tool viewOnly" data-act="hide" aria-keyshortcuts="H" title="${t.hide} (H)">
+            ${icon('EyeOff')}<span>${t.hide}</span>
+          </button>
+          ${tool('room', 'Moon', t.room, 'exterior')}${tool('overhead', 'Waves', t.above, 'exterior')}${tool('display', 'Box', t.exterior, 'exterior')}${tool('pause', 'Pause', t.pause)}${tool('sound', 'VolumeX', t.unmute)}
+          ${tool('capture', 'Camera', t.screenshot, 'photo')}${tool('full', 'Maximize', t.full, 'full')}
+          ${tool('options', 'Settings', t.panels.options)}
+        </div>
+      </header>
+      <nav id="dock" aria-label="${t.dock}">
+        ${button('fish', t.panels.fish, 'Fish', 'action')}${button('decor', t.decorate, 'Sprout', 'action')}
+        ${button('gear', t.gear, 'Filter', 'action')}${button('water', t.environment, 'Sun', 'action')}
+        <i class="bar"></i>
+        ${button('feed', t.feed, 'Food', 'action')}
+        ${button('dive', t.dive, 'Dive', 'dive')}
+      </nav>
+      <aside class="glass" id="panel" aria-label="${t.editor}" hidden></aside>
+      <section id="card" class="glass" hidden aria-label="${t.info}"></section>
+      <div id="assist" hidden></div>
+      <div id="joystick" aria-label="${t.joystick}"><i></i></div>
+      <div id="vertical">${tool('up', 'ArrowUp', t.up)}${tool('down', 'ArrowDown', t.down)}</div>
+      <div id="recenter">${tool('home', 'Focus', t.home)}</div>
+      <div id="diveBar">${button('leave', t.exit, 'ArrowLeft', 'exit')}${tool('help', 'CircleHelp', t.panels.help)}</div>
+      <div id="info" hidden></div>
+      <div id="toast" role="status" aria-live="polite" hidden></div>`
+    this.touchPilot()
+  }
+  private changeLanguage(language: Language) {
+    const a = this.app
+    if (a.save.language === language) return
+    a.save.language = language
+    localizeDocument(language)
+    // Only replace the HUD contents. The canvas, simulation, sound and input
+    // listeners on the HUD container stay live.
+    clearTimeout(this.timer)
+    clearTimeout(this.promptTimer)
+    this.renderHud()
+    this.paint()
+    this.sync()
+    $('button[data-act="language:' + language + '"]').focus({ preventScroll: true })
+    a.persist(true)
   }
   toast(message: string) {
     const el = $('#toast')
@@ -128,7 +149,7 @@ export class Controls {
     if (a.debug) {
       const info = a.renderer.info.render
       const label =
-        (a.paused ? '일시정지' : Math.round(a.fps) + ' fps') +
+        (a.paused ? a.text.paused : Math.round(a.fps) + ' fps') +
         ' · ' +
         (info.triangles / 1000).toFixed(0) +
         'k △ · ' +
@@ -140,6 +161,7 @@ export class Controls {
   }
   private sync() {
     const a = this.app
+    const t = a.text
     const hud = $('#hud')
     hud.classList.toggle('diving', a.rig.mode === 'dive')
     hud.classList.toggle('watching', a.rig.mode === 'follow')
@@ -149,7 +171,7 @@ export class Controls {
     hud.classList.toggle('picking', !!a.selected)
     a.canvas.classList.toggle('placing', !!a.selected)
     $('#info').hidden = !a.debug
-    $('.roomName span').innerText = tanks[a.tank].name
+    $('.roomName span').innerText = t.tanks[a.tank].name
     const refresh = (action: string, i: Parameters<typeof icon>[0], name: string) => {
       const btn = $('.topTools [data-act="' + action + '"]')
       btn.innerHTML = icon(i)
@@ -159,22 +181,14 @@ export class Controls {
     refresh(
       'display',
       a.rig.mode === 'display' ? 'Focus' : 'Box',
-      a.rig.mode === 'display' ? '수조 가까이 보기' : '수조 외관 보기',
+      a.rig.mode === 'display' ? t.closeUp : t.exterior,
     )
     $('.topTools [data-act="display"]').setAttribute('aria-pressed', String(a.rig.mode === 'display'))
-    refresh(
-      'room',
-      a.settings.darkRoom ? 'Sun' : 'Moon',
-      a.settings.darkRoom ? '밝은 방으로 전환' : '어두운 방으로 전환',
-    )
+    refresh('room', a.settings.darkRoom ? 'Sun' : 'Moon', a.settings.darkRoom ? t.toBright : t.toDark)
     $('.topTools [data-act="room"]').hidden = a.rig.mode !== 'display'
     $('.topTools [data-act="overhead"]').hidden = a.rig.mode !== 'display'
-    refresh('pause', a.paused ? 'Play' : 'Pause', a.paused ? '재생' : '일시정지')
-    refresh(
-      'sound',
-      this.audio.enabled ? 'Volume2' : 'VolumeX',
-      this.audio.enabled ? '소리 끄기' : '소리 켜기',
-    )
+    refresh('pause', a.paused ? 'Play' : 'Pause', a.paused ? t.resume : t.pause)
+    refresh('sound', this.audio.enabled ? 'Volume2' : 'VolumeX', this.audio.enabled ? t.mute : t.unmute)
     const playing = String(this.audio.enabled)
     const speaker = $('.topTools [data-act="sound"]')
     speaker.setAttribute('aria-pressed', playing)
@@ -183,7 +197,7 @@ export class Controls {
     refresh(
       'full',
       document.fullscreenElement ? 'Minimize' : 'Maximize',
-      document.fullscreenElement ? '전체 화면 닫기' : '전체 화면',
+      document.fullscreenElement ? t.exitFull : t.full,
     )
     for (const btn of document.querySelectorAll<HTMLElement>('.action,.roomName,.topTools .tool')) {
       const active =
@@ -191,22 +205,23 @@ export class Controls {
         (btn.dataset.act === 'display' && a.rig.mode === 'display') ||
         (btn.dataset.act === 'sound' && this.audio.enabled)
       btn.classList.toggle('active', active)
-      if (btn.dataset.act! in panels) btn.setAttribute('aria-expanded', String(active))
+      if (isPanel(btn.dataset.act!)) btn.setAttribute('aria-expanded', String(active))
     }
     const card = $('#card')
     card.hidden = !this.chosen || !!this.page
     if (this.chosen) {
       const k = this.chosen.kind,
-        d = kinds[k]
-      card.innerHTML = `<div class="cardTop">${thumb(k)}<div><strong>${d.name}</strong><small>${d.english}</small></div>${tool('dismiss', 'X', '생물 정보 닫기')}</div>
+        d = t.animals[k]
+      card.innerHTML = `<div class="cardTop">${thumb(k)}<div>${speciesName(a, k, true)}</div>${tool('dismiss', 'X', t.dismiss)}</div>
         ${a.rig.mode === 'follow' ? '' : '<p>' + d.note + '</p>'}
-        ${a.rig.mode === 'follow' ? button('endFollow', '관찰 마치기', 'ArrowLeft') : button('follow', '따라가기', 'Focus')}`
+        ${a.rig.mode === 'follow' ? button('endFollow', t.endFollow, 'ArrowLeft') : button('follow', t.follow, 'Focus')}`
     }
   }
   private paint(keep = false) {
     const panel = $('#panel')
     const p = this.page,
       a = this.app
+    const t = a.text
     panel.hidden = !p
     if (!p) {
       panel.replaceChildren()
@@ -217,7 +232,7 @@ export class Controls {
     const details = a.selected
     const tabs =
       tabbed(p) && !details
-        ? `<div class="tabs">${categories[p]
+        ? `<div class="tabs">${t.tabs[p]
             .map(
               (name, i) => `<button data-act="tab:${i}" aria-pressed="${i === currentTab}">${name}</button>`,
             )
@@ -235,11 +250,11 @@ export class Controls {
                 ? soundOptions(a, this.audio.enabled)
                 : options(a, this.ask)
               : p === 'help'
-                ? guide()
+                ? guide(t)
                 : equipment(a, p === 'gear', currentTab)
     panel.dataset.page = p
-    panel.innerHTML = `<div class="panelHead">${details ? tool('placed', 'ArrowLeft', '목록으로') : ''}<h2>${details ? '배치 편집' : panels[p]}</h2>
-      ${tool('close', 'X', '닫기')}</div>${tabs}<div class="content">${body}</div>`
+    panel.innerHTML = `<div class="panelHead">${details ? tool('placed', 'ArrowLeft', t.back) : ''}<h2>${details ? t.edit : t.panels[p]}</h2>
+      ${tool('close', 'X', t.close)}</div>${tabs}<div class="content">${body}</div>`
     if (details) {
       // Keep the confirmation buttons outside the scroll view on phones.
       const buttons = panel.querySelector('.edit .buttons')!
@@ -276,7 +291,7 @@ export class Controls {
       this.open('')
       this.app.flow = false
       this.app.select()
-      this.hint('화면을 한 번 누르면 메뉴가 돌아옵니다')
+      this.hint(this.app.text.restoreHint)
     } else $('#assist').hidden = true
     this.sync()
   }
@@ -297,22 +312,26 @@ export class Controls {
       await ready
     } catch {
       this.sync()
-      this.toast('소리를 재생할 수 없어요. 다시 시도해 주세요.')
+      this.toast(this.app.text.soundError)
     }
   }
   private async action(token: string) {
     const a = this.app,
       rig = a.rig,
-      s = a.settings
+      s = a.settings,
+      t = a.text
     const [cmd, arg] = token.split(':')
     const k = arg as Kind
-    if (cmd in panels) {
+    if (isPanel(cmd)) {
       if (cmd === 'gear' && this.page === 'water') this.tabs.gear = 1
-      this.open(this.page === cmd ? '' : (cmd as Page))
+      this.open(this.page === cmd ? '' : cmd)
       return
     }
     const item = a.room.items.find((i) => i.uid === Number(arg))
     switch (cmd) {
+      case 'language':
+        if (isLanguage(arg)) this.changeLanguage(arg)
+        return
       case 'close':
         this.open('')
         return
@@ -357,8 +376,8 @@ export class Controls {
         this.dismiss()
         if (cmd === 'room') s.darkRoom = arg ? arg === 'dark' : !outside || !s.darkRoom
         if (!outside || cmd === 'overhead') rig.display(cmd === 'overhead')
-        if (cmd === 'overhead') this.hint('수면을 누르면 파문이 번져요 · 드래그로 회전')
-        else this.toast(s.darkRoom ? '어두운 방' : '밝은 방')
+        if (cmd === 'overhead') this.hint(t.overheadHint)
+        else this.toast(s.darkRoom ? t.dark : t.bright)
         a.optics.reset()
         a.persist()
         break
@@ -370,9 +389,7 @@ export class Controls {
         else {
           rig.display()
           this.hint(
-            matchMedia('(pointer:coarse),(max-width:760px)').matches
-              ? '드래그로 회전 · 두 손가락으로 확대'
-              : '드래그로 회전 · N 실내 조명 · T 위에서 보기 · G 돌아가기',
+            matchMedia('(pointer:coarse),(max-width:760px)').matches ? t.exteriorTouch : t.exteriorKeys,
           )
         }
         a.optics.reset()
@@ -381,11 +398,7 @@ export class Controls {
         this.open('')
         this.dismiss()
         rig.dive()
-        this.hint(
-          matchMedia('(pointer:coarse),(max-width:760px)').matches
-            ? '왼쪽 조이스틱으로 이동 · 화면을 드래그해 둘러보기'
-            : '드래그로 둘러보기   ·   W A S D 이동   ·   Q 하강   E 상승',
-        )
+        this.hint(matchMedia('(pointer:coarse),(max-width:760px)').matches ? t.diveTouch : t.diveKeys)
         break
       case 'leave':
         this.open('')
@@ -502,7 +515,7 @@ export class Controls {
       case 'reset':
         a.switch(a.tank, true)
         this.open('')
-        this.toast('수조를 처음 상태로 되돌렸어요.')
+        this.toast(t.resetDone)
         break
     }
     this.sync()
@@ -518,15 +531,9 @@ export class Controls {
       a.activatePhoto()
       a.optics.reset()
       a.persist()
-      this.toast(
-        stored
-          ? file
-            ? '내 사진으로 배경을 바꿨어요.'
-            : '배경 사진을 지웠어요.'
-          : '이 사진은 현재 탭에서만 사용할 수 있어요.',
-      )
+      this.toast(stored ? (file ? a.text.photoSet : a.text.photoDeleted) : a.text.photoLocal)
     } catch {
-      this.toast(file ? '사진을 읽을 수 없어요. 다른 사진을 골라 주세요.' : '사진을 지우지 못했어요.')
+      this.toast(file ? a.text.photoError : a.text.deleteError)
     }
     this.paint(true)
   }

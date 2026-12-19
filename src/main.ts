@@ -3,12 +3,16 @@ import './ui/style.css'
 import { Aquarium } from './app.ts'
 import { Controls } from './ui/controls.ts'
 import { logo } from './ui/icons.ts'
+import { localizeDocument } from './ui/locales/index.ts'
+import { restore } from './world/setups.ts'
 import { tankList } from './world/catalog.ts'
 import type { Tank } from './world/catalog.ts'
 
 async function main() {
+  const save = restore()
+  localizeDocument(save.language)
   document.querySelector('#splash .wordmark')!.innerHTML = logo + '<span>Aquaria</span>'
-  const a = new Aquarium(document.querySelector('canvas')!)
+  const a = new Aquarium(document.querySelector('canvas')!, save)
   const query = new URLSearchParams(location.search)
   const target = query.get('tank') as Tank
   if (tankList.includes(target)) a.save.tank = target

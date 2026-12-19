@@ -23,6 +23,18 @@
   --top: max(env(safe-area-inset-top), clamp(20px, 3.6vh, 38px));
   --bot: max(env(safe-area-inset-bottom), clamp(20px, 4.2vh, 44px));
 }
+:root:lang(ja),
+.languages button:lang(ja) {
+  font-family: 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans JP', sans-serif;
+}
+:root:lang(zh),
+.languages button:lang(zh) {
+  font-family: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+}
+.languages button:lang(ko),
+.languages button:lang(en) {
+  font-family: 'Pretendard Variable', 'Apple SD Gothic Neo', sans-serif;
+}
 * {
   box-sizing: border-box;
 }
@@ -422,9 +434,10 @@ header > div {
 }
 .tabs button {
   font-size: 13px;
-  flex: 1;
-  height: 33px;
-  white-space: nowrap;
+  flex: 1 1 auto;
+  min-height: 33px;
+  padding: 3px 2px;
+  line-height: 1.2;
   border-radius: 10px;
   color: var(--muted);
   font-weight: 550;
@@ -454,6 +467,33 @@ header > div {
   color: var(--tint);
   font-weight: 500;
 }
+.languageLabel {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  margin: 9px 0 10px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.languageLabel svg {
+  width: 17px;
+  height: 17px;
+  color: var(--tint);
+}
+.languages {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  padding-bottom: 17px;
+  border-bottom: var(--hair);
+}
+.languages button {
+  min-height: 40px;
+  font-size: 13px;
+  font-weight: 550;
+  border-radius: 11px;
+  border: var(--hair);
+}
 .specimen,
 .installed .row {
   border-bottom: 1px solid #fcffff13;
@@ -480,6 +520,16 @@ header > div {
 }
 .species > span {
   flex: 1;
+}
+.species > span,
+.cardTop > div:not(.thumb),
+.collection span,
+.backdrops span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:is(:lang(ja), :lang(zh)):is(p, h2, h3, .species, #assist, #toast) {
+  word-break: normal;
 }
 .thumb {
   display: flex;
@@ -699,6 +749,8 @@ input[type='range']::-webkit-slider-thumb {
 }
 .modes button {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
   gap: 6px;
   padding: 12px 0;
   font-size: 13px;
@@ -711,6 +763,7 @@ input[type='range']::-webkit-slider-thumb {
   height: 20px;
 }
 .modes .active,
+.languages button[aria-pressed='true'],
 .backdrops .active {
   background: #91ffea17;
   border-color: #89f1dfa6;
@@ -749,6 +802,12 @@ input[type='range']::-webkit-slider-thumb {
   border: 1px solid #ebffff17;
   overflow: hidden;
   padding: 0 0 9px;
+}
+.collection span,
+.backdrops span {
+  max-width: 100%;
+  padding: 0 3px;
+  text-wrap: balance;
 }
 .backdrops i {
   height: 50px;
@@ -845,10 +904,13 @@ input[type='range']::-webkit-slider-thumb {
 }
 .guide > div {
   justify-content: space-between;
+  gap: 8px;
   padding: 10px 0;
   font-size: 14px;
 }
 .guide b {
+  max-width: 58%;
+  text-align: center;
   font-size: 13px;
   font-weight: 530;
   color: #c8dcdf;
@@ -949,6 +1011,7 @@ input[type='range']::-webkit-slider-thumb {
 @media (hover: hover) {
   .roomName:hover,
   .species:hover,
+  .languages button:not([aria-pressed='true']):hover,
   .tabs button:hover {
     color: var(--tint);
   }
