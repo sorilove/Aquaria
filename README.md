@@ -2,15 +2,19 @@
 
 브라우저에서 직접 꾸미고 물속으로 들어가 볼 수 있는 3D 사이버 수족관입니다. 디스커스를 따라 헤엄치거나, 수면을 살짝 건드려 조명이 물결에 비치는 모습을 살펴보세요.
 
-**[Aquaria.html 내려받기][html]** · [사용 안내](docs/guide.md) · [어종별 관찰 가이드](docs/swimming.md)
+**[수족관 바로 열기][play]** · [오프라인 HTML 다운로드][html] · [릴리스와 ZIP][releases]
 
 ![아마존의 아침 수조에서 디스커스와 엔젤피시가 수초와 기포 사이를 헤엄치는 실제 실행 화면](docs/aquaria.jpg)
 
 ## 바로 시작하기
 
-1. GitHub에서는 **[Aquaria.html][html]** 링크를 마우스 오른쪽 버튼으로 눌러 **다른 이름으로 링크 저장**을 선택하세요. 링크를 바로 누르면 코드가 보일 수 있습니다. 프로젝트 전체를 받았다면 [`output/Aquaria.html`](output/Aquaria.html)을 사용하세요.
-2. 파일을 더블클릭해 WebGL 2를 지원하는 브라우저에서 엽니다. 사진, 3D 모형, 글꼴과 소리가 모두 들어 있어 인터넷 연결과 Node.js 없이 실행할 수 있습니다.
-3. 왼쪽 위 수조 이름을 눌러 풍경을 바꿔 보세요. 처음에는 음소거 상태입니다. 오른쪽 위 스피커 또는 **M**을 누르면 물소리와 기포 소리가 들립니다.
+1. WebGL 2를 지원하는 브라우저에서 **[수족관 바로 열기][play]**를 누르세요. 설치하거나 파일을 따로 내려받을 필요가 없습니다.
+2. 왼쪽 위 수조 이름을 눌러 풍경을 바꾸고 **수중 탐험**을 선택해 보세요.
+3. 처음에는 음소거 상태입니다. 오른쪽 위 스피커 또는 **M**을 누르면 물소리와 기포 소리가 들립니다.
+
+**인터넷 없이 보려면** [Aquaria.html][html] 한 파일만 저장한 뒤 더블클릭하세요. 그림, 3D 모형, 글꼴과 소리가 모두 들어 있습니다. 웹과 오프라인 파일은 수조 설정을 따로 저장합니다.
+
+[사용 안내](docs/guide.md) · [어종별 관찰 가이드](docs/swimming.md)
 
 ## 수조에서 해 볼 일
 
@@ -58,6 +62,12 @@ npm run dev
 
 업데이트할 때는 `npm test`와 `npm run build`를 실행하고, 변경한 소스와 새 `output/Aquaria.html`을 함께 커밋합니다. `node_modules/`, `dist/`, 배포 ZIP과 테스트 영상은 Git에서 제외합니다.
 
+### 웹 배포와 릴리스
+
+`main`에 푸시하면 [GitHub Actions](https://github.com/sorilove/Aquaria/actions/workflows/pages.yml)가 테스트와 빌드를 거쳐 `dist/`를 [GitHub Pages][play]에 배포합니다. 웹 버전은 최신 배포를 사용합니다.
+
+[Releases][releases]에서 버전별로 오프라인 실행 파일 `Aquaria.html`과 서버용 파일, Mac 실행기, 설명서까지 담은 `Aquaria.zip`을 받을 수 있습니다. 새 릴리스를 만들 때는 같은 커밋에서 `npm run package`로 두 파일을 생성해 첨부합니다.
+
 ### 코드와 자료
 
 | 위치 | 내용 |
@@ -74,4 +84,6 @@ npm run dev
 
 프로젝트 코드는 [MIT 라이선스](LICENSE)를 따릅니다. 함께 사용하는 모형, 이미지, 글꼴, 음원과 라이브러리의 출처와 이용 조건은 위 자료에 정리했습니다.
 
-[html]: https://github.com/sorilove/Aquaria/raw/refs/heads/main/output/Aquaria.html
+[play]: https://sorilove.github.io/Aquaria/
+[html]: https://github.com/sorilove/Aquaria/releases/latest/download/Aquaria.html
+[releases]: https://github.com/sorilove/Aquaria/releases
