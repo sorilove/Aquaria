@@ -1,7 +1,8 @@
+import { animalSkin } from './animalSkin.ts'
 import { footShadow, shrimpSkin } from './shrimpSkin.ts'
 import { tissue } from './shrimp.ts'
 import { putCoil } from './coil.ts'
-import { marineCode } from './marineMotion.ts'
+import { animalContact } from './animalContact.ts'
 import { finMask } from './finEdge.ts'
 import { bedHeight } from './bed.ts'
 import { FishPicker } from './fishPick.ts'
@@ -15,149 +16,13 @@ import { jellyMaterial } from './jelly.ts'
 import { fishSkin } from './fishSkin.ts'
 import { poseWidth, putPose } from './finPose.ts'
 import { fishGeometry } from './fish.ts'
-import { visibleAt } from './picking.ts'
 import { depthFor, removeGroup } from './geometry.ts'
 
-const motions: Partial<Record<Kind, string>> = {
-  turtle: `
-    float t=abs(flex.y);
-    float stroke=ph-t*.92+flex.z*2.6;
-    float span=mix(1.,.34,flex.z);
-    transformed.y+=t*span*(.27*sin(stroke)-.03)+flex.x*(.016*cos(ph*.53)+.033*motion.z);
-    transformed.x+=t*span*(.098*cos(stroke)+.018);
-    transformed.z-=flex.y*span*(.108*pow(sin(stroke),2.)+.016*cos(stroke));
-  `.replace('pow(sin(stroke),2.)', 'sin(stroke)*sin(stroke)'),
-  crab: `
-    if(flex.w<-.5){
-      transformed.x+=flex.x*flex.y*.022*sin(ph*.54+flex.z);
-      transformed.y+=flex.x*.009*sin(ph*.69);
-    }else{
-      float stepCycle=ph*1.38+flex.y*2.92+flex.z;
-      transformed.y+=max(0.,sin(stepCycle))*.043*flex.x;
-      transformed.z+=.044*cos(stepCycle)*flex.x;
-    }
-  `,
-  snail: `
-    if(flex.w<-.5){
-      transformed.z+=flex.y*flex.x*.041*sin(ph*.46+flex.y);
-      transformed.y+=flex.y*flex.x*.021*cos(ph*.51-flex.y);
-      if(flex.w< -1.5)transformed.z*=1.+.038*sin(ph*1.11-flex.x*19.);
-    }
-  `,
-}
 const temp = new T.Object3D()
 const glint = new T.Color()
 const visibleWater = new T.Frustum()
 const viewProjection = new T.Matrix4()
 const extent = new T.Sphere()
-function skin(k: Kind, map: T.Texture, spine: T.Texture) {
-  if (k === 'jelly') return jellyMaterial()
-  const mat = new T.MeshPhongMaterial({
-    color: 0xffffff,
-    map,
-    side: T.DoubleSide,
-    vertexColors: true,
-    transparent: true,
-    depthWrite: true,
-    specular: 0x252937,
-    shininess: 33,
-    alphaTest: 0.04,
-  })
-  mat.forceSinglePass = true
-  const mobile = k === 'ray' || k === 'seahorse'
-  const fishCone = { value: new T.Vector2() }
-  if (mobile) {
-    const viewport = new T.Vector4()
-    mat.onBeforeRender = (renderer, _scene, camera) => {
-      renderer.getCurrentViewport(viewport)
-      fishCone.value.x = 1.42 / Math.max(1, viewport.w * Math.abs(camera.projectionMatrix.elements[5]))
-    }
-  }
-  const code = motions[k] || ''
-  mat.customProgramCacheKey = () => code + (mobile ? k : '')
-  mat.onBeforeCompile = (shader) => {
-    if (mobile) {
-      shader.uniforms.spineMap = { value: spine }
-      shader.uniforms.fishCone = fishCone
-      shader.fragmentShader = 'varying float vCoverage;\n' + shader.fragmentShader
-      const func = k === 'ray' ? 'swimRay' : 'swimHorse'
-      shader.vertexShader =
-        'varying float vCoverage;\n' +
-        marineCode(k === 'ray') +
-        shader.vertexShader
-          .replace(
-            'void main() {',
-            'void main() { vec3 liveNormal=normal;vec3 livePosition=' +
-              func +
-              '(position,liveNormal,vCoverage);',
-          )
-          .replace(
-            '#include <beginnormal_vertex>',
-            '#include <beginnormal_vertex>\nobjectNormal=normalize(liveNormal);',
-          )
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed=livePosition;')
-    }
-    shader.vertexShader =
-      `
-      attribute vec4 flex;
-      attribute vec4 motion;
-      attribute float variation;
-      varying float vTone;
-      varying vec4 vFlex;
-      varying float vGlow;
-    ` +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `
-      #include <begin_vertex>
-      float ph=motion.x;
-      vTone=variation;
-      vFlex=flex;
-      vGlow=motion.w;
-      ${code}
-    `,
-      )
-    shader.fragmentShader =
-      'varying vec4 vFlex; varying float vGlow; varying float vTone;\n' +
-      shader.fragmentShader
-        .replace(
-          '#include <map_fragment>',
-          `
-          vec4 skin = vMapUv.x < .0001 && vMapUv.y < .0001 ? vec4(1.) : texture2D(map,vMapUv);
-          if(vFlex.w<.5) skin.a=1.;
-          ${
-            k === 'seahorse'
-              ? `
-          if(vFlex.w>.5){
-            float fin=vFlex.y, base=1.-smoothstep(.04,.62,fin);
-            float rays=6.283185*vFlex.z*(vFlex.w>1.5?9.:18.);
-            float contrast=1.-smoothstep(.46,5.7,fwidth(rays));
-            float rib=pow(.5+.5*cos(rays+.64*fin),3.)*contrast;
-            vec3 tint=vec3(.945,.699,.32)*(.84+.27*rib);
-            if(vFlex.w<1.5)skin.rgb=mix(tint,skin.rgb,skin.a*.67);
-            else skin.rgb=tint;
-            skin.a=.24+.33*base+.28*rib;
-          }
-          `
-              : ''
-          }
-          ${mobile ? 'skin.a=max(.052,skin.a*vCoverage);' : ''}
-          diffuseColor*=skin;
-        `,
-        )
-        .replace(
-          '#include <opaque_fragment>',
-          `
-          float fresnel=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
-          outgoingLight*=1.12;
-          outgoingLight+=fresnel*vec3(.04,.08,.095)*vGlow;
-          #include <opaque_fragment>
-        `,
-        )
-  }
-  return mat
-}
-
 interface Batch {
   members: Animal[]
   mesh: T.InstancedMesh
@@ -219,7 +84,7 @@ function fishShape(kind: Kind, texture: T.Texture) {
 export class Animals {
   group = new T.Group()
   batches: Batch[] = []
-  private shrimpGroups: { all: Animal[]; near: Animal[]; far: Animal[]; detailed: Set<Animal> }[] = []
+  private detailGroups: { all: Animal[]; near: Animal[]; far: Animal[]; detailed: Set<Animal> }[] = []
   shadows: T.InstancedMesh
   life: Life
   private picker = new FishPicker()
@@ -240,10 +105,10 @@ export class Animals {
       members.get(a.kind)!.push(a)
     }
     for (const [k, list] of members) {
-      if (k === 'shrimp' || k === 'krill') {
+      if (!list[0].stroke) {
         const far = this.addBatch(k, list, maps, film, false)
         const near = this.addBatch(k, list, maps, film, true)
-        this.shrimpGroups.push({ all: list, far, near, detailed: new Set() })
+        this.detailGroups.push({ all: list, far, near, detailed: new Set() })
       } else this.addBatch(k, list, maps, film)
     }
     const sha = new T.ShaderMaterial({
@@ -260,12 +125,14 @@ export class Animals {
         }`,
       fragmentShader:
         footShadow +
+        animalContact +
         `varying vec2 vUv; varying vec3 vContact;
         void main(){
           float r=dot(vUv-.5,vUv-.5);
           float cover=exp(-14.1*r)*(1.-smoothstep(.116,.25,r));
           float alpha=vContact.r*cover;
-          if(vContact.g<0.)alpha=1.-(1.-.71*cover)*(1.-grazingShadow(vUv,vContact));
+          if(vContact.g< -2.5)alpha=floorShadow(vUv,vContact);
+          else if(vContact.g<0.)alpha=1.-(1.-.71*cover)*(1.-grazingShadow(vUv,vContact));
           gl_FragColor=vec4(0.,0.,0.,alpha);
         }`,
       transparent: true,
@@ -297,7 +164,9 @@ export class Animals {
       ? fishSkin(k, map, this.spine, this.emitter, film, geo.userData.flank)
       : shrimp
         ? shrimpSkin(k === 'krill', bankHeight(this.life.tank), this.emitter, film)
-        : skin(k, map, this.spine)
+        : k === 'jelly'
+          ? jellyMaterial(this.emitter, film)
+          : animalSkin(k, map, this.spine, bankHeight(this.life.tank), this.emitter, film)
     const motion = new T.InstancedBufferAttribute(new Float32Array(4 * list.length), 4).setUsage(
       T.DynamicDrawUsage,
     )
@@ -317,11 +186,9 @@ export class Animals {
     }
     // Keep colour variation and the three control loads in one
     // instance attribute. This stays within WebGL 2's attribute budget.
-    const variation = new T.InstancedBufferAttribute(
-      new Float32Array(list.length * (fish || shrimp ? 4 : 1)),
-      fish || shrimp ? 4 : 1,
+    const variation = new T.InstancedBufferAttribute(new Float32Array(list.length * 4), 4).setUsage(
+      T.DynamicDrawUsage,
     )
-    if (fish || shrimp) variation.setUsage(T.DynamicDrawUsage)
     for (let i = 0; i < list.length; i++) variation.setX(i, (list[i].uid * 0.618034) % 1)
     geo.setAttribute('variation', variation)
     const mesh = new T.InstancedMesh(geo, mat, list.length)
@@ -334,29 +201,33 @@ export class Animals {
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     mesh.renderOrder = k === 'jelly' ? 5 : 3
     this.group.add(mesh)
-    if (fish || mobile) this.picker.add(mesh, list, this.spine)
-    const members = shrimp ? [] : list
+    const members = fish ? list : []
+    if (!shrimp) this.picker.add(mesh, members, list[0], this.spine, bankHeight(this.life.tank))
     const filaments =
       close && k === 'krill' && this.life.setup.counts.jelly ? translucentFringe(mesh) : undefined
     this.batches.push({ members, mesh, filaments, motion, gait, steering, variation })
     return members
   }
-  private sortShrimp(camera?: T.Camera, height = 0) {
-    // Use fine hairs and teeth only within the lens. A shoal to the side
+  private sortDetail(camera?: T.Camera, height = 0) {
+    // Use the close mesh only within the lens. A shoal to the side
     // of a close-up can have very little depth and still be off screen.
-    if (!this.shrimpGroups.length) return
+    if (!this.detailGroups.length) return
     if (camera)
       visibleWater.setFromProjectionMatrix(
         viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
       )
     const focal = camera ? height * 0.5 * camera.projectionMatrix.elements[5] : 0
-    for (const { all, near, far, detailed } of this.shrimpGroups) {
+    for (const { all, near, far, detailed } of this.detailGroups) {
       near.length = far.length = 0
       for (const a of all) {
-        const inShot = camera && visibleWater.intersectsSphere(extent.set(a.pos, 0.74 * a.length))
+        const inShot =
+          camera &&
+          visibleWater.intersectsSphere(extent.set(a.pos, (a.kind === 'ray' ? 1.12 : 0.76) * a.length))
         const depth = inShot ? -temp.position.copy(a.pos).applyMatrix4(camera.matrixWorldInverse).z : 0
         const pixels = depth > 0 ? (focal * a.length) / depth : 0
-        if (this.life.observing === a || pixels > (detailed.has(a) ? 111 : 157)) {
+        const fine = a.kind === 'shrimp' || a.kind === 'krill'
+        const threshold = fine ? 157 : a.kind === 'jelly' ? 264 : 218
+        if (this.life.observing === a || pixels > threshold * (detailed.has(a) ? 0.707 : 1)) {
           detailed.add(a)
           near.push(a)
         } else {
@@ -367,7 +238,7 @@ export class Animals {
     }
   }
   update(light: number, emitter?: T.Color, camera?: T.Camera, height = 0) {
-    this.sortShrimp(camera, height)
+    this.sortDetail(camera, height)
     this.emitter.setRGB(0.79, 0.92, 1)
     if (emitter) this.emitter.lerp(emitter, 0.64)
     // A paused camera move or a photo renders the same instant again.
@@ -382,7 +253,12 @@ export class Animals {
       if (filaments) filaments.count = mesh.count
       mesh.visible = members.length > 0
       if (!members.length) continue
-      if (members[0].kind === 'jelly') members.sort((a, b) => a.pos.z - b.pos.z)
+      if (members[0].kind === 'jelly') {
+        const eye = camera?.position
+        members.sort((a, b) =>
+          eye ? b.pos.distanceToSquared(eye) - a.pos.distanceToSquared(eye) : a.pos.z - b.pos.z,
+        )
+      }
       for (let i = 0; i < members.length; i++) {
         const a = members[i]
         const sz = a.length
@@ -398,20 +274,28 @@ export class Animals {
           -a.pitch + (a.kind === 'seahorse' && w?.stretch ? 0.36 * w.stretch : 0),
           'YZX',
         )
-        if (a.kind === 'shrimp') {
-          const d = sz * 0.16,
+        if (kinds[a.kind].mode === 'crawler') {
+          const d = sz * (a.kind === 'shrimp' ? 0.16 : 0.219),
             x = d * Math.sin(a.yaw),
             z = d * Math.cos(a.yaw)
           const low = floorY(a.pos.x - x, a.pos.z - z, this.life.tank)
           const high = floorY(a.pos.x + x, a.pos.z + z, this.life.tank)
           temp.rotation.x = Math.atan2(low - high, 2 * d)
         }
-        if (a.kind === 'crab') temp.rotation.y += Math.PI * 0.5 + 0.11 * Math.cos(a.phase * 0.39)
+        if (a.kind === 'crab') {
+          // Travel sideways. Roll and pitch exchange axes as the body
+          // turns through 90 degrees relative to its direction of travel.
+          const oldRoll = temp.rotation.x
+          temp.rotation.x = -temp.rotation.z
+          temp.rotation.z = oldRoll
+          temp.rotation.y += Math.PI * 0.5 + 0.061 * Math.cos(a.phase * 0.39)
+        }
+        const groundYaw = temp.rotation.y
         if (a.kind === 'jelly') {
           const tilt = 0.58 * Math.sin(a.uid * 39.57 + a.phase * 0.18)
           temp.rotation.set(
             0.27 * Math.cos(a.phase * 0.29 + a.uid * 9.14),
-            a.yaw * 0.37,
+            a.breath,
             tilt + 0.12 * a.turn,
             'ZXY',
           )
@@ -420,7 +304,7 @@ export class Animals {
         temp.updateMatrix()
         mesh.setMatrixAt(i, temp.matrix)
         motion.setXYZW(i, a.phase, a.turn, a.bite * 2, light)
-        if (a.kind === 'shrimp' || a.kind === 'krill') {
+        if (!a.stroke && !w) {
           variation.setXYZW(i, (a.uid * 0.618034) % 1, a.breath, a.drive, a.antennaDrift ?? 0)
         } else if (a.stroke && gait && steering) {
           const s = a.stroke
@@ -432,6 +316,7 @@ export class Animals {
           variation.setW(i, s.recovery)
           row++
         } else if (w && gait && steering) {
+          variation.setX(i, (a.uid * 0.618034) % 1)
           const horse = a.kind === 'seahorse'
           if (horse) putCoil(this.palette, row, a)
           gait.setXYZW(i, row, w.clock, a.drive, w.drift)
@@ -451,6 +336,11 @@ export class Animals {
           // A negative green component marks a walking shadow. All six
           // feet reuse this animal's existing ground projection.
           glint.setRGB(a.drive, -1 - (a.breath % 1), Math.min(2, Math.max(-2, a.turn)))
+        } else if (a.kind === 'crab' || a.kind === 'snail' || a.kind === 'star') {
+          temp.rotation.y = groundYaw
+          temp.scale.set(sz * 1.24, 1, sz * 1.24)
+          const tag = a.kind === 'crab' ? -5 - (a.breath % 1) : a.kind === 'snail' ? -4 : -3
+          glint.setRGB(a.drive, tag, a.turn)
         } else {
           temp.scale.set(sz * 1.44 + 0.29 * dy, 1, sz * (a.kind === 'ray' ? 1.3 : 0.59) + 0.32 * dy)
           glint.setScalar(0.84 / (1 + dy * 1.47))
@@ -462,7 +352,7 @@ export class Animals {
       }
       motion.needsUpdate = mesh.instanceMatrix.needsUpdate = true
       if (gait && steering) gait.needsUpdate = steering.needsUpdate = true
-      if (variation.itemSize === 4) variation.needsUpdate = true
+      variation.needsUpdate = true
     }
     if (row) this.spine.needsUpdate = true
     this.shadows.visible = ix > 0
@@ -484,20 +374,11 @@ export class Animals {
     let hit = selected?.fish
     let nearest = selected?.distance ?? Infinity
     for (const { mesh, members } of this.batches) {
-      if (!members.length || members[0].stroke || members[0].undulation) continue
+      if (!members.length || (members[0].kind !== 'shrimp' && members[0].kind !== 'krill')) continue
       mesh.boundingSphere = null
       for (const result of ray.intersectObject(mesh, false)) {
         if (result.distance < nearest && result.instanceId !== undefined) {
           const a = members[result.instanceId]
-          const flex = mesh.geometry.getAttribute('flex')
-          const mat = mesh.material as T.MeshPhongMaterial
-          // Skin is solid. Fins are textured over swept membranes with
-          // transparent margins, which should not intercept a click.
-          if (a.kind === 'jelly' && result.point.distanceTo(a.pos) > 0.51 * a.length) continue
-          if (mat.map && result.uv && result.face && flex.getW(result.face.a) > 0.5) {
-            if (!visibleAt(mat.map, result.uv.x, result.uv.y, mat.alphaTest)) continue
-          }
-          nearest = result.distance
           hit = a
         }
       }

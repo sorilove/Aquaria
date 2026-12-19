@@ -506,7 +506,7 @@ export class Life {
       turn: 0,
       index: n,
       drive: 0.84,
-      breath: (this.next * 2.39996) % tau,
+      breath: k === 'jelly' ? yaw * 0.37 : (this.next * 2.39996) % tau,
       phase: r(0, tau),
       timer: Math.min(34, r(5, 9) + (1.51 * pos.distanceTo(goal)) / def.speed),
       cruise: r(0.83, 1.23),
@@ -890,7 +890,20 @@ export class Life {
     if (a.stroke && Math.abs(error) > 2.64 && Math.abs(a.turn) > 0.32 && error * a.turn < 0) error = -error
     const accel = hungry ? 2.55 : 1
     const agile = k === 'clown' || k === 'gramma'
-    const rot = (school ? 2.99 : agile ? 2.25 : floater ? 0.67 : ground ? 1.52 : 1.34) * accel
+    const rot =
+      (school
+        ? 2.99
+        : agile
+          ? 2.25
+          : floater
+            ? 0.67
+            : k === 'star'
+              ? 0.14
+              : k === 'snail'
+                ? 0.37
+                : ground
+                  ? 1.52
+                  : 1.34) * accel
     if (a.stroke) steerFish(a, dt, error, rot * 1.083, agile || school ? 3.81 : 2.33)
     else {
       const rate = clamp(error * (agile || school ? 3.46 : 2.1), -rot, rot)
@@ -900,13 +913,13 @@ export class Life {
     let angle = floater
       ? 0.065 * Math.sin(t)
       : clamp(Math.asin(clamp(desired.y, -1, 1)), hungry ? -0.74 : -0.36, hungry ? 1.14 : 0.38)
-    if (k === 'shrimp') {
+    if (mode === 'crawler') {
       const d = size * 0.26,
         x = -d * Math.cos(a.yaw),
         z = d * Math.sin(a.yaw)
       const front = floorY(p.x + x, p.z + z, this.tank)
       const back = floorY(p.x - x, p.z - z, this.tank)
-      angle = Math.atan2(front - back, 2 * d) - 0.037
+      angle = Math.atan2(front - back, 2 * d) - (k === 'shrimp' ? 0.037 : 0)
     }
     const oldPitch = a.pitch
     a.pitch = mix(a.pitch, angle, 1 - Math.exp(-dt * (hungry ? 3.7 : 1.95)))
@@ -937,6 +950,10 @@ export class Life {
         .multiplyScalar(speed)
       if (ground) delta.multiplyScalar(0.16 + 0.96 * clamp(surge * 1.51))
       if (k === 'shrimp' && !hungry) delta.multiplyScalar(clamp(4.5 * surge - 0.27))
+      // A green turtle accelerates through the downstroke and coasts as
+      // its flippers turn edge-on. A crab pauses between sideways runs.
+      if (k === 'turtle') delta.multiplyScalar(1 - 0.18 * Math.cos(f - 0.62))
+      if (k === 'crab' && !hungry) delta.multiplyScalar(clamp(surge * 5 - 0.47))
     }
     if (a.stroke && !ground) {
       // Pectorals counter the lateral drift for a fraction of a second
@@ -990,7 +1007,23 @@ export class Life {
       a.phase += dt * (walking ? 4.14 : 4.86) * a.freq * (1 + 0.24 * a.bite)
       return
     }
-    const beat = mode === 'turtle' ? 2.43 : mode === 'jelly' ? 1.71 : 4.6 + (2.65 * def.speed) / size
+    // Keep the stride proportional to travel. Eyes and sensory organs
+    // continue moving between steps, even when the animal stops to feed.
+    const speedAlong = Math.hypot(vel.x, vel.z) / size
+    const effort = clamp((0.83 * speedAlong * size) / def.speed + 0.14 * Math.abs(a.turn))
+    a.drive = mix(a.drive, effort, 1 - Math.exp(-dt * 4.46))
+    const crossFlow = (Math.sin(a.yaw) * flow.x + Math.cos(a.yaw) * flow.z) / size
+    a.antennaDrift = mix(a.antennaDrift ?? 0, clamp(crossFlow, -1, 1), 1 - Math.exp(-dt * 3.17))
+    if (ground) {
+      const stride = k === 'crab' ? 0.174 : k === 'snail' ? 0.093 : 0.047
+      a.breath += (dt * (speedAlong + 0.178 * Math.abs(a.turn))) / stride
+      a.phase += dt * a.freq * (k === 'crab' ? 3.54 : k === 'snail' ? 1.73 : 0.92)
+      return
+    }
+    // Integrate the bell orientation. Multiplying a wrapped yaw by a
+    // fractional rate makes the oral arms jump at the +/-pi seam.
+    a.breath += dt * (k === 'jelly' ? 0.37 * a.turn + 0.044 * a.antennaDrift : a.freq)
+    const beat = mode === 'turtle' ? 1.91 + 0.67 * a.drive : 1.71
     // Fin and limb harmonics have independent periods. Keep their phase continuous.
     a.phase += dt * beat * a.freq * (0.76 + 0.32 * surge) * (hungry ? 1.47 : 1)
   }

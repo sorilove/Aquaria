@@ -17,7 +17,19 @@ float sampleRadius(){
 export const rayMotion = `
 vec3 swimRay(vec3 p, inout vec3 n, out float weight) {
   weight=1.;
-  if(flex.w<-.5){
+  float pump=.5+.5*sin(trim.y*4.14+.37*sin(trim.y*2.7));
+  if(flex.w==4.){
+    float lip=1.-smoothstep(.67,1.,flex.x);
+    p.x-=flex.y*lip*.55*pump;
+    p.y+=.0028*lip*pump;
+  }else if(flex.w==5.||flex.w==6.){
+    float open=(.5+.5*sin(trim.y*4.14-flex.y*.37-2.1))*sin(flex.x*3.1415926);
+    p.x+=open*(flex.w==5.?.0009:-.0017);
+    p.y-=open*(flex.w==5.?.0017:.0024);
+  }else if(flex.w==8.){
+    p.x+=flex.y*(.001*pump+.0021*motion.z)*sin(flex.x*3.1415926);
+  }
+  if(flex.w== -1.){
     float radius=max(flex.y,1.29*sampleRadius());
     float scale=radius/flex.y;
     p.yz=vec2(flex.x,0.)+(p.yz-vec2(flex.x,0.))*scale;
@@ -58,6 +70,31 @@ export const horseMotion = `
 vec3 swimHorse(vec3 p, inout vec3 n, out float weight) {
   weight=1.;
   float ph=motion.x;
+  if(flex.w<=0.){
+    // A seahorse can look in two directions at once. Each eye turns in
+    // its own socket, independently of the slow feeding nod.
+    if(flex.w< -8.5){
+      float side=flex.z;
+      float scan=trim.y*(1.83+.47*side)+side*1.57;
+      vec3 pivot=vec3(-.142,.349,.054*side);
+      float theta=.285*tanh(sin(scan)*2.)+.25*wave.x;
+      float phi=.19*sin(scan*.79);
+      mat2 pan=mat2(cos(theta),sin(theta),-sin(theta),cos(theta));
+      mat2 tilt=mat2(cos(phi),sin(phi),-sin(phi),cos(phi));
+      p-=pivot;
+      p.xz=pan*p.xz; n.xz=pan*n.xz;
+      p.yz=tilt*p.yz; n.yz=tilt*n.yz;
+      p+=pivot;
+    }else if(flex.w== -3.){
+      p.z+=.0028*flex.z*sin(trim.y*8.47);
+    }
+    float head=(1.-smoothstep(-.136,.038,p.x))*smoothstep(.143,.251,p.y);
+    float nod=head*(.051*sin(trim.y*1.62)+.132*motion.z);
+    mat2 tilt=mat2(cos(nod),sin(nod),-sin(nod),cos(nod));
+    vec2 base=vec2(-.044,.368);
+    p.xy=base+tilt*(p.xy-base);
+    n.xy=tilt*n.xy;
+  }
   if(flex.w>1.5){
     // Thin paired fins behind the operculum steer independently.
     float side=flex.w>2.5?-1.:1.;
@@ -93,7 +130,7 @@ vec3 swimHorse(vec3 p, inout vec3 n, out float weight) {
     weight=width/radius;
     p.x-=t*t*amp*(.085+.063*cos(fast*2.));
     n=normalize(.084*n+membrane*flex.x);
-  } else if(flex.x>=.5){
+  } else if(flex.w==0.&&flex.x>=.5){
     float id=clamp((flex.x-.5)*26.,0.,13.);
     ivec2 index=ivec2(int(min(12.,floor(id))),int(trim.x+.5));
     vec4 section=mix(texelFetch(spineMap,index,0),texelFetch(spineMap,index+ivec2(1,0),0),id-float(index.x));

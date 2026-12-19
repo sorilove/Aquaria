@@ -13,7 +13,8 @@ import { writeSpine } from '../src/world/swimming.ts'
 
 const query = new URLSearchParams(location.search)
 const size = Math.max(80, Math.min(2048, Math.floor(Number(query.get('size'))) || 832))
-const marine = query.has('marine')
+const creatures = query.has('creatures')
+const marine = query.has('marine') || creatures
 const flank = marine ? 0 : Math.sign(Number(query.get('flank')) || 0)
 const oblique = flank !== 0 && query.has('oblique')
 const orbit = query.has('orbit')
@@ -46,18 +47,58 @@ document.querySelector('#mode')!.textContent =
         : turning
           ? '실제 좌우 회전'
           : '시점과 자세 변화') +
-  ' · 어종마다 ' +
+  ' · 종류별 ' +
   poses +
   '장 · ' +
   size +
   '×' +
   size
-const species: Kind[] = marine ? ['seahorse', 'ray'] : (Object.keys(plans) as Kind[])
+// The transparent jelly bell and its wispy fringe are not a solid
+// silhouette. Its rim attachments are checked on the vertex positions.
+const species: Kind[] = creatures
+  ? ['seahorse', 'ray', 'turtle', 'crab', 'star', 'snail']
+  : marine
+    ? ['seahorse', 'ray']
+    : (Object.keys(plans) as Kind[])
+if (creatures) {
+  document.querySelector('h1')!.textContent = '생물 연결과 선택 검사'
+  document.querySelector('th')!.textContent = '생물'
+  document.querySelector('#criterion')!.textContent +=
+    ' 30장마다 몸통을 눌러 그 생물이 선택되는지도 확인합니다.'
+}
 const output = document.querySelector('output')!
 const progress = document.querySelector('progress')!
 const rows = document.querySelector('tbody')!
 const pixels = new Uint8Array(size * size * 4)
 const queue = new Int32Array(size * size)
+
+// Hit the middle of the longest visible span. The projected origin may
+// lie outside the body when a seahorse curls or a ray rolls. Use a real
+// rendered pixel, then test the independent single-pixel picking pass.
+function pointOnBody(camera: T.Camera) {
+  let longest = 0,
+    centre = 0
+  for (let row = 0; row < size; row++) {
+    let span = 0
+    for (let x = 0; x < size; x++) {
+      const i = row * size + x
+      span = pixels[4 * i] ? span + 1 : 0
+      if (span > longest) {
+        longest = span
+        centre = i - Math.floor(span / 2)
+      }
+    }
+  }
+  if (!longest) throw new Error('선택할 생물이 없습니다.')
+  const point = new T.Vector2(centre % size, Math.floor(centre / size))
+  point
+    .addScalar(0.5)
+    .multiplyScalar(2 / size)
+    .subScalar(1)
+  const ray = new T.Raycaster()
+  ray.setFromCamera(point, camera)
+  return ray
+}
 
 // Flood-fill the red channel in place. Reject any silhouette touching a
 // border so a clipped fin can't silently influence the result.
@@ -228,6 +269,7 @@ async function run() {
   // only the tracked fish so another body cannot hide a detached fin.
   const schools = free ? tankList.map((id) => new Life(id, preset(id))) : []
   const renderer = new T.WebGLRenderer()
+  if (creatures) renderer.setSize(size, size, false)
   const target = new T.WebGLRenderTarget(size, size)
   const film = new TransmittedLight()
   const camera = new T.PerspectiveCamera(31, 1, 0.04, 50)
@@ -235,6 +277,7 @@ async function run() {
   progress.max = species.length * poses
   renderer.setClearColor(0, 0)
   renderer.setRenderTarget(target)
+  let picked = 0
   let done = 0,
     failures = 0,
     maximum = 0
@@ -252,9 +295,11 @@ async function run() {
       const fish = life.animals[0]
       if (fish?.kind !== k || life.animals.length !== 1) throw new Error(k)
       const animals = new Animals(life, art.maps, film)
-      const material = animals.batches[0].mesh.material
-      if (Array.isArray(material)) throw new Error(k)
-      silhouette(material)
+      if (marine && query.has('detail')) life.observing = fish
+      for (const { mesh } of animals.batches) {
+        if (Array.isArray(mesh.material)) throw new Error(k)
+        silhouette(mesh.material)
+      }
       scene.add(animals.group)
       let worst = 0,
         index = 0,
@@ -283,6 +328,11 @@ async function run() {
           animals.shadows.visible = false
           renderer.render(scene, camera)
           renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels)
+          if (creatures && i % 30 === 0) {
+            if (animals.pick(pointOnBody(camera), renderer) !== fish)
+              throw new Error(kinds[k].name + ' ' + (i + 1) + '번째 자세를 선택하지 못했습니다.')
+            picked++
+          }
           const area = detachedArea()
           if (area > worst) {
             worst = area
@@ -303,6 +353,7 @@ async function run() {
     }
     progress.value = done
     output.value = done + '장 검사 완료 · 떨어진 조각 최대 ' + maximum + '픽셀 · 분리 ' + failures + '장'
+    if (picked) output.value += ' · 선택 ' + picked + '회 통과'
     document.body.dataset.result = failures ? 'fail' : 'pass'
   } finally {
     renderer.setRenderTarget(null)

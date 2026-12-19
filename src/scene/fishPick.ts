@@ -1,4 +1,5 @@
-import { marineCode } from './marineMotion.ts'
+import { jellyPose } from './jelly.ts'
+import { creatureMotion } from './creatureMotion.ts'
 import * as T from 'three'
 import type { Animal } from '../world/life.ts'
 import { deformFish } from './swimShader.ts'
@@ -10,6 +11,7 @@ const vertexShader =
   deformFish +
   `
 attribute vec4 motion,gait,steering,variation;
+uniform float firstInstance;
 varying float tag;
 void main(){
   vec3 n;
@@ -17,7 +19,7 @@ void main(){
   vec3 transformed=bendFish(motion,gait,steering,variation.yzw,n,bone);
   // Keep the visible mesh's transform order at subpixel fin edges.
   #include <project_vertex>
-  tag=steering.x+1.;
+  tag=firstInstance+float(gl_InstanceID);
 
 }`
 const fragmentShader = `
@@ -36,28 +38,29 @@ export class FishPicker {
   private pixel = new Uint8Array(4)
   private members: Animal[] = []
   private batches: { mesh: T.InstancedMesh<T.BufferGeometry, T.ShaderMaterial>; school: Animal[] }[] = []
-  add(source: T.InstancedMesh, school: Animal[], spine: T.Texture) {
-    const marine = !!school[0].undulation
-    const ray = school[0].kind === 'ray'
-    const creature = marine
+  add(source: T.InstancedMesh, school: Animal[], example: Animal, spine: T.Texture, bank: number) {
+    const other = !example.stroke
+    const creature = other
       ? `
-    attribute vec4 motion,flex;
-    varying float tag;
-    ${marineCode(ray)}
-    void main(){
-      vec3 n=normal;
-      float weight;
-      vec3 transformed=${ray ? 'swimRay' : 'swimHorse'}(position,n,weight);
-      #include <project_vertex>
-      tag=trim.x+1.;
-    }`
+      varying float tag;
+      uniform float firstInstance;
+      ${example.kind === 'jelly' ? jellyPose : creatureMotion(example.kind)}
+      void main(){
+        vec3 n=normal;
+        float coverage;
+        vec3 transformed=pose(position,n,coverage);
+        #include <project_vertex>
+        tag=firstInstance+float(gl_InstanceID);
+      }`
       : vertexShader
     const material = new T.ShaderMaterial({
-      side: marine ? T.DoubleSide : T.FrontSide,
+      side: other ? T.DoubleSide : T.FrontSide,
       vertexShader: creature,
       fragmentShader,
       blending: T.NoBlending,
       uniforms: {
+        firstInstance: { value: 0 },
+        bankHeight: { value: bank },
         spineMap: { value: spine },
         finWall: { value: source.geometry.userData.flank },
         fishCone: this.cone,
@@ -67,16 +70,20 @@ export class FishPicker {
     mesh.instanceMatrix = source.instanceMatrix
     mesh.frustumCulled = false
     this.batches.push({ mesh, school })
-    this.members.push(...school)
     this.stage.add(mesh)
   }
   pick(renderer: T.WebGLRenderer, ray: T.Raycaster) {
+    this.members.length = 0
     let any = false
     for (const { mesh, school } of this.batches) {
       mesh.visible = school.some(
         (a) => ray.ray.distanceSqToPoint(a.pos) < ((a.kind === 'ray' ? 1.12 : 0.86) * a.length) ** 2,
       )
-      any ||= mesh.visible
+      if (!mesh.visible) continue
+      mesh.count = school.length
+      mesh.material.uniforms.firstInstance.value = this.members.length + 1
+      this.members.push(...school)
+      any = true
     }
     if (!any) return
     const cam = this.camera

@@ -192,7 +192,7 @@ export class Aquarium {
     const quality = this.save.quality
     const lite = quality === 'low' || (quality === 'auto' && this.low)
     const maxPixels = lite ? 1_330_000 : quality === 'high' ? 5_980_000 : 2_920_000
-    this.fineSubject = this.rig.focus?.kind === 'shrimp' || this.rig.focus?.kind === 'krill'
+    this.fineSubject = !!this.rig.focus && !this.rig.focus.stroke
     let ratio =
       Math.min(Math.max(devicePixelRatio, quality === 'high' ? 1.35 : 1), Math.sqrt(maxPixels / (w * h))) *
       (quality === 'auto' ? this.budget : 1)
@@ -210,11 +210,10 @@ export class Aquarium {
   }
   render(t: number, force = true) {
     if (document.hidden) return
-    const kind = this.rig.focus?.kind
     if (
       this.save.quality === 'auto' &&
       this.budget < 1 &&
-      this.fineSubject !== (kind === 'shrimp' || kind === 'krill')
+      this.fineSubject !== (!!this.rig.focus && !this.rig.focus.stroke)
     )
       this.resize()
     const dt = this.last ? clamp((t - this.last) * 0.001, 0, 0.07) : 1 / 60

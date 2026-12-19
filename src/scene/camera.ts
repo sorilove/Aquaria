@@ -1,11 +1,56 @@
 import * as T from 'three'
 import { BACK, EDGE, FRONT, WATER, clamp, floorY, isWall } from '../world/catalog.ts'
-import type { Item } from '../world/catalog.ts'
+import type { Item, Kind } from '../world/catalog.ts'
 import { outside } from '../world/flow.ts'
 import type { Life, Animal } from '../world/life.ts'
 import { v } from './geometry.ts'
 import { throughFront } from './planeLens.ts'
 
+const portraitAspect = 390 / 844
+const uprightFov = 68,
+  landscapeFov = 44
+const fitWidth =
+  (portraitAspect * Math.tan((uprightFov * Math.PI) / 360)) / Math.tan((landscapeFov * Math.PI) / 360)
+
+// First view by species: distance, pitch, angle ahead of a broadside,
+// and room for the silhouette on a phone held upright.
+const framing: Partial<Record<Kind, [number, number, number, number]>> = {
+  turtle: [0.836, 0.418, 0.51, 2.87],
+  ray: [0.81, 0.711, 0.27, 3.64],
+  seahorse: [0.909, 0.047, 0.19, 1.98],
+  crab: [0.793, 0.526, 0.33, 3.04],
+  star: [0.729, 1.035, 0.08, 2.58],
+  snail: [0.706, 0.294, 0.21, 2.89],
+  jelly: [0.819, 0.397, 0, 2.69],
+  shrimp: [0.755, 0.257, 0.17, 3.24],
+  krill: [0.814, 0.17, 0.17, 3.24],
+}
+const sight = v(),
+  relative = v(),
+  travel = v()
+function obstruction(focus: Animal, life: Life) {
+  // Estimate only the first moments of the shot. A passing animal is
+  // allowed to cross afterwards. No change to its route or to a drag.
+  sight.subVectors(origin, target)
+  const length2 = sight.lengthSq()
+  let score = 0
+  for (const other of life.animals) {
+    if (other === focus || other.length < 0.11 * focus.length) continue
+    const radius = (other.kind === 'seahorse' ? 0.38 : 0.29) * other.length + 0.154 * focus.length
+    travel.subVectors(other.velocity, focus.velocity)
+    if (other.pos.distanceToSquared(target) > length2 * 6 + radius * radius * 4) continue
+    for (let i = 0; i < 4; i++) {
+      relative.subVectors(other.pos, target).addScaledVector(travel, i * 0.67)
+      const t = relative.dot(sight) / length2
+      if (t < 0.057 || t > 1.09) continue
+      const gap = relative.addScaledVector(sight, -t).length()
+      const cover = clamp(1 - gap / radius)
+      const size = clamp(other.length / (focus.length * (1.21 - t)))
+      score += cover * size * (other.kind === 'jelly' ? 0.29 : 1) * (1 - i * 0.16)
+    }
+  }
+  return score
+}
 const forward = v(),
   right = v(),
   target = v(),
@@ -210,25 +255,24 @@ export class CameraRig {
     this.focus = a
     this.probe = 0
     const k = a.kind
-    const benthic = k === 'snail' || k === 'star' || k === 'crab' || k === 'cory'
-    const upright = Math.atan2(Math.sin(a.yaw), Math.cos(a.yaw))
+    const upright = wrap(a.yaw)
     const broadside = upright - Math.round(upright / Math.PI) * Math.PI
-    if (k === 'shrimp' || k === 'krill') {
-      // Start slightly ahead of the eye and leave room for the feelers.
-      this.distance = k === 'shrimp' ? 0.755 : 0.814
-      this.yaw = broadside - 0.17 * Math.cos(upright)
-      this.pitch = k === 'shrimp' ? 0.257 : 0.17
-    } else {
-      this.distance = benthic ? 0.86 : 1
+    const frame = framing[k]
+    if (frame) {
+      const [distance, tilt, offset] = frame
+      this.distance = distance
+      this.pitch = tilt
       this.yaw =
         k === 'crab'
-          ? upright + 0.41
-          : benthic
-            ? broadside * 0.81 + 0.14
-            : Math.abs(broadside) > 1
-              ? broadside * 0.57
-              : 0
-      this.pitch = k === 'star' ? 0.98 : k === 'crab' ? 0.64 : k === 'ray' ? 0.48 : benthic ? 0.36 : 0.09
+          ? upright - offset
+          : k === 'jelly'
+            ? 0
+            : broadside - offset * Math.sign(Math.cos(upright))
+    } else {
+      const bottom = k === 'cory'
+      this.distance = bottom ? 0.86 : 1
+      this.yaw = bottom ? broadside * 0.81 + 0.14 : Math.abs(broadside) > 1 ? broadside * 0.57 : 0
+      this.pitch = bottom ? 0.36 : 0.09
     }
     this.followPos.copy(a.pos)
     this.frameFocus = true
@@ -318,17 +362,69 @@ export class CameraRig {
       origin.copy(pos)
     } else if (this.mode === 'follow' && this.focus) {
       const animal = this.focus
-      fov = portrait ? 68 : 44
+      fov = portrait ? uprightFov : landscapeFov
       // Compensate for the lag of the two camera dampers. A small shoal
       // covers several body lengths while the same camera follows a discus.
       const shrimp = animal.kind === 'krill' || animal.kind === 'shrimp'
-      const lead = animal.stroke ? 0.217 * timeScale : shrimp ? 0.301 * timeScale : 0
+      const lead = (animal.stroke ? 0.217 : shrimp ? 0.301 : 0.229) * timeScale
       const lookAhead = motion.copy(animal.velocity).multiplyScalar(lead)
       lookAhead.clampLength(0, animal.length * 0.487)
       this.followPos.lerp(lookAhead.add(animal.pos), 1 - Math.exp(-dt * 6))
       target.copy(this.followPos)
-      const dist = animal.length * this.distance * (portrait ? (shrimp ? 3.24 : 2.49) : 2.07)
+      // The camera follows the visible body, which can extend well
+      // beyond its pivot. On phones, leave room for the lower controls.
+      const narrow = clamp((1.52 - aspect) / 0.4)
+      let aft = 0
+      if (animal.kind === 'ray') aft = 0.178 + 0.034 * narrow
+      else if (animal.kind === 'jelly') target.y -= 0.069 * animal.length
+      else if (animal.kind === 'seahorse' && portrait) {
+        target.y -= 0.148 * animal.length
+        aft = 0.062
+      } else if (animal.kind === 'snail') aft = -0.103 * narrow
+      if (aft) {
+        target.x += aft * animal.length * Math.cos(animal.yaw)
+        target.z -= aft * animal.length * Math.sin(animal.yaw)
+      }
+      const frame = framing[animal.kind]
+      const minFactor = animal.kind === 'seahorse' ? 1 : 0.851
+      const upright = frame ? frame[3] * clamp(portraitAspect / aspect, minFactor, 1.38) : 2.49
+      // Preserve the horizontal field of view through the portrait to
+      // landscape transition on square windows and small tablets.
+      const across = frame && !shrimp ? Math.max(2.07, (frame[3] * fitWidth) / aspect) : 2.07
+      const dist = animal.length * this.distance * (portrait ? upright : across)
       const place = (yaw: number, pitch: number) => followView(yaw, pitch, dist, life.tank)
+      if (this.frameFocus && this.probe <= 0 && frame && !shrimp) {
+        let best = Infinity,
+          yaw = this.yaw,
+          pitch = this.pitch
+        const side = Math.cos(animal.yaw) >= 0 ? 1 : -1
+        for (const [pan, tilt] of [
+          [0, 0],
+          [0.31, 0.109],
+          [-0.36, 0.13],
+          [0.57, -0.054],
+          [-0.54, 0.24],
+          [0.99, 0.091],
+          [-1.07, 0.107],
+          [Math.PI, 0.024],
+        ]) {
+          const y = this.yaw + side * pan,
+            h = clamp(this.pitch + tilt, -0.12, 1.28)
+          place(y, h)
+          const blocked = this.clearSight && !this.clearSight(origin, target, animal.length)
+          const cost = blocked
+            ? Infinity
+            : obstruction(animal, life) + 0.42 * Math.abs(pan) + 0.36 * Math.abs(tilt)
+          if (cost < best) {
+            best = cost
+            yaw = y
+            pitch = h
+          }
+          if (best < 0.084) break
+        }
+        this.yaw = yaw
+        this.pitch = pitch
+      }
       place(this.yaw, this.pitch)
       this.probe -= dt
       if (this.probe <= 0 && this.clearSight) {

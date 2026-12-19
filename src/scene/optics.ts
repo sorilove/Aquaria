@@ -807,7 +807,13 @@ export class Optics {
     if (subject) {
       // Focus closer to the eye than the tail, also on an oblique approach.
       const aim =
-        subject.stroke || subject.kind === 'krill' || subject.kind === 'shrimp' ? subject.length * 0.19 : 0
+        subject.stroke || subject.kind === 'krill' || subject.kind === 'shrimp'
+          ? subject.length * 0.19
+          : subject.kind === 'turtle'
+            ? subject.length * 0.242
+            : subject.kind === 'ray' || subject.kind === 'snail'
+              ? subject.length * 0.134
+              : 0
       this.lensTarget.set(
         -Math.cos(subject.yaw) * Math.cos(subject.pitch),
         Math.sin(subject.pitch),
@@ -954,7 +960,7 @@ export class Optics {
       u.sharp.value > 0 &&
       this.target.texture.type === T.HalfFloatType
     u.macroShot.value = +close
-    if (close && (subject.stroke || subject.kind === 'krill' || subject.kind === 'shrimp')) {
+    if (close) {
       this.walls.material = this.reflectionWalls
       this.transmission.habitat.sample(
         r,
@@ -967,15 +973,12 @@ export class Optics {
         this.glow,
       )
       this.walls.material = mainWalls
-      this.transmission.capture(
-        r,
-        scene,
-        camera,
-        u.lens.value,
-        (subject.uid * 0.618034) % 1,
-        this.target.width,
-        this.target.height,
-      )
+      const tag = (subject.uid * 0.618034) % 1
+      // A hard shell sees the room but does not transmit the backdrop.
+      if (!subject.stroke && !['krill', 'shrimp', 'jelly'].includes(subject.kind)) {
+        this.transmission.subject.value = tag
+      } else
+        this.transmission.capture(r, scene, camera, u.lens.value, tag, this.target.width, this.target.height)
     }
     if (dry) {
       dry.visible = this.rimGlass.visible = true

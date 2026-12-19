@@ -346,23 +346,23 @@ export const en: Locale = {
     },
     turtle: {
       name: kinds.turtle.english,
-      note: 'Broad strokes of the front flippers carry the turtle from the depths to the surface and back.',
+      note: 'Watch the front flippers push against the water, then twist on the return stroke. The rear flippers tilt to steer.',
     },
     seahorse: {
       name: kinds.seahorse.english,
-      note: 'A tiny dorsal fin flutters rapidly to keep the body upright. Look for the tightly curled tail.',
+      note: 'Each eye can look in a different direction. The little dorsal fin flutters as the tail slowly curls.',
     },
     ray: {
       name: kinds.ray.english,
-      note: 'Look for scattered blue spots and the rippling motion of the broad pectoral fins.',
+      note: 'Look for the opening behind each eye as the ray breathes. From below, you can see five pairs of gill slits.',
     },
     crab: {
       name: kinds.crab.english,
-      note: 'This crab moves along the bottom with both claws held out in front.',
+      note: 'It sidesteps on eight legs. Even at rest, the eyestalks, claws and tiny mouthparts keep moving.',
     },
     star: {
       name: kinds.star.english,
-      note: 'With five arms stretched wide, this sea star inches across the sand.',
+      note: 'Five arms bend to follow the sand. Lower the camera to see rows of tiny tube feet moving underneath.',
     },
     krill: {
       name: kinds.krill.english,
@@ -374,11 +374,11 @@ export const en: Locale = {
     },
     snail: {
       name: kinds.snail.english,
-      note: 'This snail moves slowly under a shell ringed with yellow and black stripes.',
+      note: 'The foot ripples beneath a striped spiral shell. Look for the tiny eyes at the bases of the long tentacles.',
     },
     jelly: {
       name: kinds.jelly.english,
-      note: 'As the transparent bell contracts and opens, look for four horseshoe shapes catching the light.',
+      note: 'Look through the clear bell for four horseshoes and a web of delicate canals branching out to the rim.',
     },
   },
 }

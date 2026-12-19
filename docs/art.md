@@ -18,6 +18,16 @@
 
 내장 이미지 생성 도구(image_gen)로 아래 무늬 지도를 만들고 투명도를 보존한 WebP 형식으로 함께 배포한다. 3D 모델과 움직임은 코드에서 생성한다.
 
+### 기타 생물 일곱 종
+
+기존 그림에서 등딱지와 피부의 색을 읽고, 입체 형태와 작은 무늬, 관절 움직임은 수조 안에서 계산한다. 가까운 개체는 가는 조직까지 그리며 멀어지면 표면의 분할과 작은 돌기 수를 줄인다. 아래 자료는 모양을 관찰하는 데 사용했다. 사진과 도판을 실행 파일에 추가하지 않았다. 수조의 크기와 움직임은 관찰하기 좋게 조정했다.
+
+- [미국 해양대기청의 푸른바다거북](https://www.fisheries.noaa.gov/species/green-turtle)에서 등딱지 형태와 머리의 비늘, 앞지느러미를 살폈다.
+- 플로리다 자연사박물관의 [푸른점가오리](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/bluespotted-ribbontail-ray/)에서 눈과 숨구멍의 위치, 꼬리의 줄무늬를, [해마](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/longsnout-seahorse/)에서 긴 주둥이와 고리 모양의 골판을 참고했다.
+- [미시간대 동물다양성 자료의 바위게류](https://animaldiversity.org/accounts/Grapsus_grapsus/)와 [프랑스 잠수연맹의 붉은불가사리](https://doris.ffessm.fr/Especes/Echinaster-Echinaster-sepositus-Etoile-de-mer-rouge-260/%28rOffset%29/19)에서 집게와 걷는 다리의 비율, 팔의 돌기와 관족 배열을 살폈다.
+- [갈고둥과 식별 자료](https://keys.lucidcentral.org/keys/v3/TFI/start%20key/key/mollusca%20key/Media/HTML/Neritidae.html)와 [연체동물 해설의 Neritidae 항목](https://www.gutenberg.org/files/71693/71693-h/71693-h.htm)에서 껍데기와 덮개 모양, 더듬이와 눈의 위치를 확인했다.
+- [몬터레이 베이 수족관의 보름달물해파리](https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/moon-jelly)와 [캘리포니아대의 해파리 분류 자료](https://thescyphozoan.ucmerced.edu/Syst/Sem/Aurelia.html)에서 종 모양의 갓과 그 안쪽 관이 갈라지는 모습을 살폈다.
+
 ### 체리새우와 크릴새우
 
 생물 목록의 작은 그림에는 기존 `macro.webp`를 사용한다. 수조 속 두 새우의 눈, 등껍질, 여섯 배마디, 다리, 더듬이와 꼬리 부채는 각각 입체로 만든다. 껍질을 따라 움직이는 색소 무늬와 겹눈의 반사광은 실행 중에 계산한다. 아래 자료는 형태와 움직임을 관찰하는 데 사용했으며 외부 사진을 실행 파일에 넣지 않았다.

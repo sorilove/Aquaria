@@ -62,16 +62,17 @@ export class Surface {
     this.uv.push(u, v)
     this.flex.push(flex[0], flex[1], flex[2], flex[3])
   }
-  grid(cols: number, rows: number, emit: (u: number, v: number) => void, flip = false) {
+  grid(cols: number, rows: number, emit: (u: number, v: number) => void, flip = false, wrap = false) {
     const start = this.points.length / 3
+    const stride = wrap ? cols : cols + 1
     for (let i = 0; i <= rows; i++)
-      for (let j = 0; j <= cols; j++) {
+      for (let j = 0; j < stride; j++) {
         emit(j / cols, i / rows)
-        if (i && j) {
-          const a = start + (i - 1) * (cols + 1) + j - 1,
-            b = a + 1,
-            c = a + cols + 1,
-            d = c + 1
+        if (i && (j || wrap)) {
+          const b = start + (i - 1) * stride + j,
+            a = j ? b - 1 : b + stride - 1,
+            c = a + stride,
+            d = b + stride
           if (flip) this.faces.push(a, c, b, b, c, d)
           else this.faces.push(a, b, c, b, d, c)
         }
@@ -89,7 +90,9 @@ export class Surface {
     end?: T.Color,
     wobble = 0,
     anim?: (t: number) => Four,
+    sealed = false,
   ) {
+    const start = this.points.length / 3
     const spine = new T.CatmullRomCurve3(path.map((p) => v(...p)))
     if (this.curveSamples) spine.arcLengthDivisions = this.curveSamples
     const { normals, binormals } = spine.computeFrenetFrames(steps, false)
@@ -97,30 +100,44 @@ export class Surface {
     const pt = v(),
       centre = v()
     let rad = 0
-    this.grid(sides, steps, (u, t) => {
-      const j = Math.round(t * steps)
-      const angle = u * tau
-      // Every vertex around a ring shares its centre, radius and tint.
-      if (!u) {
-        spine.getPointAt(t, centre)
-        const i = Array.isArray(radii) ? t * (radii.length - 1) : 0
-        rad = typeof radii === 'number' ? radii : mix(radii[i | 0], radii[Math.ceil(i)], i % 1)
-        if (end) tint.copy(col).lerp(end, t)
+    this.grid(
+      sides,
+      steps,
+      (u, t) => {
+        const j = Math.round(t * steps)
+        const angle = u * tau
+        // Every vertex around a ring shares its centre, radius and tint.
+        if (!u) {
+          spine.getPointAt(t, centre)
+          const i = Array.isArray(radii) ? t * (radii.length - 1) : 0
+          rad = typeof radii === 'number' ? radii : mix(radii[i | 0], radii[Math.ceil(i)], i % 1)
+          if (end) tint.copy(col).lerp(end, t)
+        }
+        const width = rad * (1 + wobble * (Math.sin(angle * 5 + 7 * t) + Math.cos(angle * 8 - 5 * t) * 0.5))
+        pt.copy(centre)
+          .addScaledVector(normals[j], Math.cos(angle) * width)
+          .addScaledVector(binormals[j], Math.sin(angle) * width)
+        this.vertex(
+          pt.x,
+          pt.y,
+          pt.z,
+          this.primitiveUV ? u : 0,
+          this.primitiveUV ? t * stretch : 0,
+          tint,
+          anim?.(t),
+        )
+      },
+      false,
+      sealed,
+    )
+    // On untextured feelers there is no UV seam. Share the normal across
+    // the join so the subpixel width correction cannot pull it apart.
+    if (sealed) {
+      const tip = start + steps * sides
+      for (let i = 1; i < sides - 1; i++) {
+        this.faces.push(start, start + i + 1, start + i, tip, tip + i, tip + i + 1)
       }
-      const width = rad * (1 + wobble * (Math.sin(angle * 5 + 7 * t) + Math.cos(angle * 8 - 5 * t) * 0.5))
-      pt.copy(centre)
-        .addScaledVector(normals[j], Math.cos(angle) * width)
-        .addScaledVector(binormals[j], Math.sin(angle) * width)
-      this.vertex(
-        pt.x,
-        pt.y,
-        pt.z,
-        this.primitiveUV ? u : 0,
-        this.primitiveUV ? t * stretch : 0,
-        tint,
-        anim?.(t),
-      )
-    })
+    }
   }
   sphere(p: V3, r: V3, col: T.Color, cols = 12, rows = 8, anim?: Four) {
     this.grid(
