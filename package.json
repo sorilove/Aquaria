@@ -1,0 +1,25 @@
+{
+  "name": "aquaria",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node tools/standalone.mjs",
+    "standalone": "tsc --noEmit && node tools/standalone.mjs",
+    "package": "npm run build && python3 tools/package.py",
+    "preview": "vite preview",
+    "test": "node --test tools/*.test.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/cormorant-garamond": "^5.3.1",
+    "@fontsource-variable/pretendard": "^5.2.2",
+    "lucide": "^1.94.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.4"
+  }
+}

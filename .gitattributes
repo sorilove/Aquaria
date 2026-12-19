@@ -1,0 +1,8 @@
+# 단일 실행 파일에는 코드와 바이너리 자료가 함께 들어 있습니다.
+/output/Aquaria.html binary linguist-generated=true
+*.command text eol=lf
+*.webp binary
+*.glb binary
+*.mp3 binary
+*.wav binary
+*.jpg binary

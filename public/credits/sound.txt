@@ -1,0 +1,33 @@
+Aquaria • 수족관 소리
+
+녹음 원본은 Freesound에 CC0 1.0으로 공개된 자료입니다. SFX Free에서 배포한 파일을 편집했습니다.
+단일 HTML에서는 모든 소리를 오프라인으로 재생할 수 있습니다.
+CC0 1.0 Universal • https://creativecommons.org/publicdomain/zero/1.0/
+
+current.mp3 · motor.mp3 — 수조의 물소리와 구동음의 주파수 대역을 분리하고 양 끝을 겹쳐 이어 붙임
+mdsn • https://freesound.org/people/mdsn/sounds/175274/
+https://sfxfree.com/sound/fs-175274-aquarium-compressor-gurgle
+
+return.mp3 — 여과기 출수음의 저역을 줄이고 반복 구간을 편집
+LOVEBURD • https://freesound.org/people/LOVEBURD/sounds/329622/
+https://sfxfree.com/sound/fs-329622-aquarium-water-filter-bubbles
+
+aerator.mp3 — 기포가 올라오는 소리의 저역을 조절하고 반복 구간을 편집
+locontrario23 • https://freesound.org/people/locontrario23/sounds/395914/
+https://sfxfree.com/sound/fs-395914-aquarium-water-bubbles
+
+submerged.mp3 — 물속의 낮은 울림을 골라 음역과 반복 구간을 조정
+Xemptful • https://freesound.org/people/Xemptful/sounds/406623/
+https://sfxfree.com/sound/fs-406623-calm-underwater-ambience
+
+drops.wav — 기포 녹음에서 작은 방울 소리 12개를 잘라 각각의 앞뒤를 부드럽게 다듬음
+Melthurian • https://freesound.org/people/Melthurian/sounds/319384/
+https://sfxfree.com/sound/fs-319384-laboratory-water-bubbling
+
+splash.wav — 얕은 물을 튀긴 소리에서 잔물결 부분을 편집
+swordofkings128 • https://freesound.org/people/swordofkings128/sounds/398032/
+https://sfxfree.com/sound/fs-398032-shallow-hand-water-splash
+
+feed.wav — 물에 작은 물체가 떨어지는 소리 7개를 골라 길이와 음량을 조정
+vibe_crc • https://freesound.org/people/vibe_crc/sounds/50623/
+https://sfxfree.com/sound/fs-50623-pebbles-dropped-into-bucket

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" type="image/svg+xml" href="../aquaria.svg" />
+  <title>지느러미 연결 검사</title>
+  <style>
+    body { margin: 2rem auto; padding: 0 1rem; max-width: 52rem; background: #0c1a21; color: #e7f2fd;
+      font: 1rem/1.6 system-ui, sans-serif; font-variant-numeric: tabular-nums; word-break: keep-all }
+    h1 { font-size: 1.55rem }
+    p { color: #aac5cd }
+    output { display: block; color: #71e9d1; font-weight: 650 }
+    progress { display: block; width: 100%; accent-color: #71e9d1; margin: .7rem 0 1.4rem }
+    table { width: 100%; border-collapse: collapse; text-align: right }
+    td, th { border-bottom: 1px solid #26434d; padding: .5em }
+    th { font-size: .88rem; color: #a9bec8 }
+    :is(th, td):first-child { text-align: left }
+    [data-result="fail"] output, tr.warn { color: #ffb894 }
+  </style>
+  <body>
+    <h1>지느러미 연결 검사</h1>
+    <p id="mode"></p>
+    <p id="criterion">몸통에서 한 픽셀이라도 떨어진 자세를 모두 셉니다. 가장 큰 조각의 면적과 그때의 자세 번호도 표시합니다.</p>
+    <output>물고기 모형을 준비하고 있습니다.</output>
+    <progress aria-label="검사한 자세 수"></progress>
+    <table>
+      <thead><tr><th>어종</th><th>최대 면적</th><th>자세 번호</th><th>분리된 장면</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p>모서리만 닿은 픽셀도 연결된 것으로 셉니다. 한쪽이 붙어 있는 틈은 영상과 모형 검사에서 따로 확인합니다.</p>
+    <script type="module" src="./fin-motion.ts"></script>
+  </body>
+</html>

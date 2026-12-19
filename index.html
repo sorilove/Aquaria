@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#061d27" />
+    <link rel="icon" href="/aquaria.svg" type="image/svg+xml" />
+    <title>Aquaria · 나만의 수족관</title>
+    <style>
+      body {
+        margin: 0;
+        background: #031924;
+      }
+      #splash {
+        position: fixed;
+        inset: 0;
+        background: #031924;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="scene" aria-label="실시간 3D 수족관"></canvas>
+    <main id="hud" aria-label="Aquaria"></main>
+    <div id="splash" role="status" aria-label="수조를 준비하고 있어요">
+      <div class="wordmark"></div>
+      <div class="progress"><i></i></div>
+    </div>
+    <div id="failure" hidden role="alert">
+      <h2>수조를 표시할 수 없어요</h2>
+      <p>WebGL 2를 사용할 수 있는 브라우저에서 다시 열어 주세요.</p>
+      <a href="./">다시 열기</a>
+    </div>
+    <noscript>수족관을 보려면 자바스크립트를 켜 주세요.</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

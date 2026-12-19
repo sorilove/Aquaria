@@ -1,0 +1,37 @@
+# 의존성과 빌드 캐시
+node_modules/
+/dist/
+.vite/
+.vite-temp/
+*.tsbuildinfo
+__pycache__/
+*.py[cod]
+
+# 배포용 단일 HTML만 추적합니다. ZIP, 영상, 녹음, 임시 파일은 로컬에 둡니다.
+/output/*
+!/output/Aquaria.html
+
+# 브라우저 검사와 실행 기록
+.playwright-cli/
+playwright-report/
+test-results/
+coverage/
+*.log
+
+# 로컬 설정과 인증 정보
+.env
+.env.*
+!.env.example
+.npmrc
+*.key
+*.pem
+*.p12
+
+# 운영체제와 편집기
+.DS_Store
+._*
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.tmp
