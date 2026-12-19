@@ -210,19 +210,26 @@ export class CameraRig {
     this.focus = a
     this.probe = 0
     const k = a.kind
-    const benthic = k === 'shrimp' || k === 'snail' || k === 'star' || k === 'crab' || k === 'cory'
-    this.distance = benthic ? 0.86 : 1
+    const benthic = k === 'snail' || k === 'star' || k === 'crab' || k === 'cory'
     const upright = Math.atan2(Math.sin(a.yaw), Math.cos(a.yaw))
     const broadside = upright - Math.round(upright / Math.PI) * Math.PI
-    this.yaw =
-      k === 'crab'
-        ? upright + 0.41
-        : benthic
-          ? broadside * 0.81 + 0.14
-          : Math.abs(broadside) > 1
-            ? broadside * 0.57
-            : 0
-    this.pitch = k === 'star' ? 0.98 : k === 'crab' ? 0.64 : k === 'ray' ? 0.48 : benthic ? 0.36 : 0.09
+    if (k === 'shrimp' || k === 'krill') {
+      // Start slightly ahead of the eye and leave room for the feelers.
+      this.distance = k === 'shrimp' ? 0.755 : 0.814
+      this.yaw = broadside - 0.17 * Math.cos(upright)
+      this.pitch = k === 'shrimp' ? 0.257 : 0.17
+    } else {
+      this.distance = benthic ? 0.86 : 1
+      this.yaw =
+        k === 'crab'
+          ? upright + 0.41
+          : benthic
+            ? broadside * 0.81 + 0.14
+            : Math.abs(broadside) > 1
+              ? broadside * 0.57
+              : 0
+      this.pitch = k === 'star' ? 0.98 : k === 'crab' ? 0.64 : k === 'ray' ? 0.48 : benthic ? 0.36 : 0.09
+    }
     this.followPos.copy(a.pos)
     this.frameFocus = true
     this.easeRate = 4.13
@@ -314,12 +321,13 @@ export class CameraRig {
       fov = portrait ? 68 : 44
       // Compensate for the lag of the two camera dampers. A small shoal
       // covers several body lengths while the same camera follows a discus.
-      const lead = animal.stroke ? 0.217 * timeScale : 0
+      const shrimp = animal.kind === 'krill' || animal.kind === 'shrimp'
+      const lead = animal.stroke ? 0.217 * timeScale : shrimp ? 0.301 * timeScale : 0
       const lookAhead = motion.copy(animal.velocity).multiplyScalar(lead)
       lookAhead.clampLength(0, animal.length * 0.487)
       this.followPos.lerp(lookAhead.add(animal.pos), 1 - Math.exp(-dt * 6))
       target.copy(this.followPos)
-      const dist = animal.length * this.distance * (portrait ? 2.49 : 2.07)
+      const dist = animal.length * this.distance * (portrait ? (shrimp ? 3.24 : 2.49) : 2.07)
       const place = (yaw: number, pitch: number) => followView(yaw, pitch, dist, life.tank)
       place(this.yaw, this.pitch)
       this.probe -= dt

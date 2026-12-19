@@ -806,7 +806,8 @@ export class Optics {
     const subject = life.observing
     if (subject) {
       // Focus closer to the eye than the tail, also on an oblique approach.
-      const aim = subject.stroke ? subject.length * 0.19 : 0
+      const aim =
+        subject.stroke || subject.kind === 'krill' || subject.kind === 'shrimp' ? subject.length * 0.19 : 0
       this.lensTarget.set(
         -Math.cos(subject.yaw) * Math.cos(subject.pitch),
         Math.sin(subject.pitch),
@@ -953,7 +954,7 @@ export class Optics {
       u.sharp.value > 0 &&
       this.target.texture.type === T.HalfFloatType
     u.macroShot.value = +close
-    if (close && subject?.stroke) {
+    if (close && (subject.stroke || subject.kind === 'krill' || subject.kind === 'shrimp')) {
       this.walls.material = this.reflectionWalls
       this.transmission.habitat.sample(
         r,

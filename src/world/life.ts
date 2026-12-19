@@ -23,6 +23,7 @@ export interface Animal {
   phase: number
   drive: number
   breath: number
+  antennaDrift?: number
   yaw: number
   pitch: number
   turn: number
@@ -226,7 +227,7 @@ function clearance(k: Kind, size: number) {
   if (k === 'star') return 0.028 * size
   if (k === 'snail') return 0.218 * size
   if (k === 'crab') return 0.13 * size
-  if (k === 'shrimp') return 0.137 * size
+  if (k === 'shrimp') return 0.181 * size
   if (k === 'cory') return 0.23 * size
   if (k === 'ray') return 0.28 * size
   return (
@@ -896,9 +897,17 @@ export class Life {
       a.turn = mix(a.turn, rate, 1 - Math.exp(-dt * (agile || school ? 9.9 : 6)))
       a.yaw = wrap(a.yaw + a.turn * dt)
     }
-    const angle = floater
+    let angle = floater
       ? 0.065 * Math.sin(t)
       : clamp(Math.asin(clamp(desired.y, -1, 1)), hungry ? -0.74 : -0.36, hungry ? 1.14 : 0.38)
+    if (k === 'shrimp') {
+      const d = size * 0.26,
+        x = -d * Math.cos(a.yaw),
+        z = d * Math.sin(a.yaw)
+      const front = floorY(p.x + x, p.z + z, this.tank)
+      const back = floorY(p.x - x, p.z - z, this.tank)
+      angle = Math.atan2(front - back, 2 * d) - 0.037
+    }
     const oldPitch = a.pitch
     a.pitch = mix(a.pitch, angle, 1 - Math.exp(-dt * (hungry ? 3.7 : 1.95)))
     const glide = a.stroke ? propel(a, dt, hungry, nearest, error, t) : 0.96
@@ -927,6 +936,7 @@ export class Life {
         .set(-Math.cos(a.yaw) * Math.cos(a.pitch), Math.sin(a.pitch), Math.sin(a.yaw) * Math.cos(a.pitch))
         .multiplyScalar(speed)
       if (ground) delta.multiplyScalar(0.16 + 0.96 * clamp(surge * 1.51))
+      if (k === 'shrimp' && !hungry) delta.multiplyScalar(clamp(4.5 * surge - 0.27))
     }
     if (a.stroke && !ground) {
       // Pectorals counter the lateral drift for a fraction of a second
@@ -963,14 +973,24 @@ export class Life {
       advanceUndulation(a, dt)
       return
     }
-    const beat =
-      mode === 'turtle'
-        ? 2.43
-        : mode === 'jelly'
-          ? 1.71
-          : mode === 'krill'
-            ? 10
-            : 4.6 + (2.65 * def.speed) / size
+    if (k === 'shrimp' || k === 'krill') {
+      // Separate the feelers and feeding brushes from locomotion. A
+      // walking cycle advances in body lengths, a swimming cycle in
+      // radians according to speed relative to the surrounding water.
+      const walking = k === 'shrimp'
+      const speed = walking ? Math.hypot(vel.x, vel.z) : delta.subVectors(vel, flow).length()
+      const effort = clamp((speed / def.speed) * 0.78 + Math.abs(a.turn) * 0.086)
+      a.drive = mix(a.drive, effort, 1 - Math.exp(-dt * 5.3))
+      const cycle = walking
+        ? (speed / size + 0.085 * Math.abs(a.turn)) / 0.176
+        : tau * (2.72 + 1.46 * a.drive) * (0.89 + 0.11 * a.freq)
+      const crossFlow = (Math.sin(a.yaw) * flow.x + Math.cos(a.yaw) * flow.z) / size
+      a.antennaDrift = mix(a.antennaDrift ?? 0, clamp(crossFlow, -1, 1), 1 - Math.exp(-dt * 3.9))
+      a.breath += dt * cycle
+      a.phase += dt * (walking ? 4.14 : 4.86) * a.freq * (1 + 0.24 * a.bite)
+      return
+    }
+    const beat = mode === 'turtle' ? 2.43 : mode === 'jelly' ? 1.71 : 4.6 + (2.65 * def.speed) / size
     // Fin and limb harmonics have independent periods. Keep their phase continuous.
     a.phase += dt * beat * a.freq * (0.76 + 0.32 * surge) * (hungry ? 1.47 : 1)
   }

@@ -18,6 +18,14 @@
 
 내장 이미지 생성 도구(image_gen)로 아래 무늬 지도를 만들고 투명도를 보존한 WebP 형식으로 함께 배포한다. 3D 모델과 움직임은 코드에서 생성한다.
 
+### 체리새우와 크릴새우
+
+생물 목록의 작은 그림에는 기존 `macro.webp`를 사용한다. 수조 속 두 새우의 눈, 등껍질, 여섯 배마디, 다리, 더듬이와 꼬리 부채는 각각 입체로 만든다. 껍질을 따라 움직이는 색소 무늬와 겹눈의 반사광은 실행 중에 계산한다. 아래 자료는 형태와 움직임을 관찰하는 데 사용했으며 외부 사진을 실행 파일에 넣지 않았다.
+
+- [체리새우 접사](https://www.skaii-and-shrimps.fr/les-neocaridina/8131-sakura-lot-de-10.html)에서 눈자루, 등 앞쪽의 톱니, 두 번째 배마디가 앞뒤 마디를 덮는 모양을 살폈다.
+- [호주 남극 프로그램의 크릴 사진](https://www.antarctica.gov.au/news/2010/a-focus-on-krill/)에서 반투명한 껍질과 안쪽 색, 먹이를 거르는 가슴다리의 잔털을 살폈다.
+- [조지아 공대의 크릴 유영 연구 포스터](https://bpb-us-e1.wpmucdn.com/sites.gatech.edu/dist/e/2583/files/2024/07/krill-swimming-modes-poster.pdf)를 참고해 배다리 다섯 쌍이 뒤에서 앞으로 차례로 움직이도록 했다. 힘을 주어 물을 밀 때는 부채를 벌리고 되돌릴 때는 접는다. 움직임의 크기와 주기는 수조 속 상대 속도에 맞춰 조절했다.
+
 ### [discus.webp](../public/tex/discus.webp)
 
 Use case: photorealistic-natural. Asset type: transparent high-resolution texture atlas for UV mapping real-time 3D ornamental fish models. Square composition. Four isolated REAL freshwater aquarium fish arranged in an invisible 2 by 2 regular grid, exactly one full live adult fish per quadrant. Show exquisite National Geographic macro aquatic PHOTOGRAPHS of vibrant live individuals, not illustrations. Genuinely TRANSPARENT empty background. No type or labels, no lines, no props, no reflections or cast shadows or water effects. All four subjects in perfect orthographic lateral profile, noses pointing LEFT, spines straight and horizontal, heads at the same depth as tails, caudal fins fully spread to the right, no foreshortening. Fill each quadrant while leaving clear margins around EVERY fin, no overlap, never crop. Crisp sharp focus, distinct individually textured iridescent scales, wet dark pupils in little real jewel-like eyes, detailed gill plates, subtle nacre sheen, individually resolved translucent thin veined rays of the fins. Bright soft natural even neutral lighting from slightly above.

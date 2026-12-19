@@ -366,11 +366,11 @@ export const en: Locale = {
     },
     krill: {
       name: kinds.krill.english,
-      note: 'Look closely at the translucent bodies and tiny legs as the swarm drifts with the current.',
+      note: 'Watch the five pairs of swimming legs under the translucent body. They beat in a wave from back to front.',
     },
     shrimp: {
       name: kinds.shrimp.english,
-      note: 'A tiny freshwater shrimp with a bright red shell and fine antennae.',
+      note: 'Even at rest, this shrimp brushes food from the bottom with its tiny claws and lifts it to its mouth. Its long antennae bend in the current.',
     },
     snail: {
       name: kinds.snail.english,

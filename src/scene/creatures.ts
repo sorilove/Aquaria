@@ -1,3 +1,4 @@
+import { shrimpGeometry } from './shrimp.ts'
 import { horsePath } from './coil.ts'
 import { moonJelly } from './jelly.ts'
 import { Color } from 'three'
@@ -287,173 +288,6 @@ function seahorse(s: Surface) {
     )
 }
 
-function shrimp(s: Surface, krill: boolean) {
-  const sections: Four[] = krill
-    ? [
-        [80, 255, 269, 2],
-        [156, 235, 286, 28],
-        [236, 232, 307, 42],
-        [317, 231, 298, 35],
-        [384, 235, 282, 29],
-        [466, 257, 301, 24],
-        [543, 292, 304, 9],
-        [606, 303, 324, 4],
-      ]
-    : [
-        [699, 253, 261, 2],
-        [772, 245, 298, 26],
-        [818, 237, 317, 45],
-        [905, 241, 334, 51],
-        [999, 235, 321, 43],
-        [1068, 230, 300, 35],
-        [1135, 258, 299, 24],
-        [1181, 298, 320, 14],
-        [1224, 319, 350, 5],
-      ]
-  const start = sections[0][0],
-    mid = start + 264
-  const shade = tint(krill ? 0xfab09b : 0xe03217)
-  s.grid(16, 42, (u, t) => {
-    const x = start + t * 523
-    const [top, bottom, d] = section(sections, x)
-    const y = mix(top, bottom, 0.5 - 0.5 * Math.cos(u * tau))
-    pixel(
-      s,
-      (x - mid) / 534,
-      (292 - y) / 534,
-      Math.sin(u * tau) * d * 0.00189 * (0.98 + 0.051 * Math.sin(t * 41)),
-      x,
-      y,
-      [t, 0, 0, 0],
-    )
-  })
-  eyes(s, -0.361, 0.075, 0.048, 0.025, [0.134, 0, 0, 0])
-  const random = rng(krill ? 434 : 55)
-  const membrane = tint(krill ? 0xc1b3a9 : 0xc24221)
-  const light = tint(krill ? 0xc6e4eb : 0xffb08e)
-  const claw = tint(krill ? 0xe9cdae : 0xd25832)
-  for (const side of [-1, 1]) {
-    // Jointed walking legs and a row of lamellar swimmerets have separate
-    // stroke phases. In krill the front limbs spread into a feeding basket.
-    const count = krill ? 7 : 5
-    for (let i = 0; i < count; i++) {
-      const u = i / (count - 1),
-        x = -0.289 + u * 0.293
-      const stride = (u - 0.54) * 0.16 - 0.031
-      const z = side * random(0.078, 0.109)
-      const heel = krill ? -0.182 + u * 0.039 : -0.14
-      const toe = x + stride + random(-0.033, 0.016)
-      const path: V3[] = [
-        [x, -0.016, z * 0.48],
-        [x + 0.02, -0.071, z * 0.72],
-        [x + stride * 0.81, -0.094, z],
-        [toe, heel + 0.027, z * 1.14],
-        [toe - 0.017, heel, z * 1.19],
-      ]
-      const swim = (t: number): Four => [0, t, side * 0.71 + u * 4.78, -1]
-      s.tube(
-        path,
-        [0.007, 0.01, 0.008, 0.004, 0.006, 0.004, 0.003, 0.0009],
-        claw,
-        12,
-        5,
-        1,
-        light,
-        0.06,
-        swim,
-      )
-      if (i < 2 && !krill) {
-        s.tube(
-          [path[3], [toe - 0.011, heel + 0.014, z * 1.11], [toe - 0.019, heel + 0.006, z * 1.16]],
-          [0.003, 0.003, 0.0007],
-          light,
-          5,
-          4,
-          1,
-          shade,
-          0,
-          (t) => swim(0.76 + 0.24 * t),
-        )
-      }
-      if (krill)
-        for (let j = 0; j < 4; j++) {
-          const f = j / 4
-          const k = mix(x + 0.02, x + stride * 0.81, f),
-            h = mix(-0.071, -0.094, f)
-          s.tube(
-            [
-              [k, h, z],
-              [k - 0.027, h - 0.056, z * 0.69],
-              [k - 0.043, h - 0.087, z * 0.36],
-            ],
-            [0.0023, 0.0014, 0.0001],
-            light,
-            4,
-            3,
-            1,
-            membrane,
-            0,
-            (t) => swim(0.36 + 0.42 * t + 0.19 * f),
-          )
-        }
-    }
-    for (let i = 0; i < 5; i++) {
-      const x = 0.046 + 0.054 * i,
-        y = -0.027 + 0.079 * x,
-        z = 0.041 * side
-      const arm = random(0.06, 0.092) * (1 - 0.1 * i)
-      s.grid(4, 7, (u, t) => {
-        const half = 0.023 * (0.08 + Math.sin(t * 3.12) ** 0.6)
-        const w = half * (u * 2 - 1)
-        const pigment = membrane.clone().lerp(light, 0.54 * t + 0.21 * Math.cos(u * 17))
-        s.vertex(x + w + t * t * 0.041, y - t * arm, z * (1 + t * 0.36) + w * 0.21, 0, 0, pigment, [
-          0,
-          t * 0.57,
-          i * 1.3,
-          -2,
-        ])
-      })
-    }
-    for (let j = 0; j < 3; j++) {
-      const z = side * (0.1 + 0.03 * j)
-      const y = [0.21, -0.164, 0.048][j]
-      const d = j === 2 ? 0.197 : 0.413
-      s.tube(
-        [
-          [-0.34, 0.06, 0.016 * side],
-          [-0.452, 0.076, z * 0.36],
-          [-0.44 - d * 0.49, 0.51 * y + 0.067, z],
-          [-0.445 - d, y, z * 1.69],
-        ],
-        [0.0047, 0.0027, 0.0017, 0.0004],
-        shade,
-        16,
-        4,
-        1,
-        claw,
-        0,
-        (t) => [0, t * 0.73, side + j, -3],
-      )
-    }
-    for (let i = 0; i < 3; i++) {
-      const off = (i + 0.12) * 0.032 * side
-      s.grid(4, 9, (u, t) => {
-        const w = (u - 0.5) * 0.061 * (0.07 + Math.sin(t * 3.08) ** 0.54)
-        const fade = shade.clone().lerp(light, t * 0.46 + 0.19 * Math.cos(u * 12))
-        s.vertex(
-          0.347 + t * (0.158 - 0.012 * i),
-          -0.02 - t * t * 0.068 + 0.012 * Math.sin(u * 3.14),
-          off * t ** 1.5 + w,
-          0,
-          0,
-          fade,
-          [0.83 + t * 0.15, 0, 0, -2],
-        )
-      })
-    }
-  }
-}
-
 function snail(s: Surface) {
   s.grid(32, 24, (u, t) => {
     const a = u * tau,
@@ -672,7 +506,8 @@ function crab(s: Surface) {
   }
 }
 
-export function creatureGeometry(k: Kind) {
+export function creatureGeometry(k: Kind, close = true) {
+  if (k === 'shrimp' || k === 'krill') return shrimpGeometry(k === 'krill', close)
   const s = new Surface()
   // Only explicit pixel() calls use the animal atlas. Procedural legs and
   // eyes have their own pigment and must not sample neighbouring animals.
@@ -686,10 +521,6 @@ export function creatureGeometry(k: Kind) {
       break
     case 'ray':
       ray(s)
-      break
-    case 'krill':
-    case 'shrimp':
-      shrimp(s, k === 'krill')
       break
     case 'star':
       star(s)

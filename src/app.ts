@@ -54,6 +54,7 @@ export class Aquarium {
   private period = 0
   private budget = 1
   private low = false
+  private fineSubject = false
   private stable = 0
   private dirty = true
   private previousPose = new T.Matrix4()
@@ -191,9 +192,15 @@ export class Aquarium {
     const quality = this.save.quality
     const lite = quality === 'low' || (quality === 'auto' && this.low)
     const maxPixels = lite ? 1_330_000 : quality === 'high' ? 5_980_000 : 2_920_000
-    const ratio =
+    this.fineSubject = this.rig.focus?.kind === 'shrimp' || this.rig.focus?.kind === 'krill'
+    let ratio =
       Math.min(Math.max(devicePixelRatio, quality === 'high' ? 1.35 : 1), Math.sqrt(maxPixels / (w * h))) *
       (quality === 'auto' ? this.budget : 1)
+    // Preserve the footprint of fine legs and antennae on a small screen.
+    // The floor is bounded by both CSS resolution and a modest pixel count.
+    if (this.fineSubject && quality === 'auto') {
+      ratio = Math.max(ratio, Math.min(1, Math.sqrt(396_000 / (w * h))))
+    }
     const rw = Math.max(2, Math.round(w * ratio)),
       rh = Math.max(2, Math.round(h * ratio))
     this.rig.resize(w, h)
@@ -203,6 +210,13 @@ export class Aquarium {
   }
   render(t: number, force = true) {
     if (document.hidden) return
+    const kind = this.rig.focus?.kind
+    if (
+      this.save.quality === 'auto' &&
+      this.budget < 1 &&
+      this.fineSubject !== (kind === 'shrimp' || kind === 'krill')
+    )
+      this.resize()
     const dt = this.last ? clamp((t - this.last) * 0.001, 0, 0.07) : 1 / 60
     this.last = t
     const sim = this.paused ? 0 : (dt * this.settings.speed) / 100
@@ -232,7 +246,7 @@ export class Aquarium {
     this.optics.light(this.settings)
     this.art.stream(this.life.current, this.life.time, this.settings.current)
     this.decor.update(this.room, sim)
-    this.animals.update(this.optics.glow, this.optics.key.color)
+    this.animals.update(this.optics.glow, this.optics.key.color, this.camera, this.canvas.height)
     this.particles.update(sim, this.canvas.height, this.optics.glow, this.optics.rim.color)
     const exterior = this.rig.mode === 'display'
     this.cabinet.set(
