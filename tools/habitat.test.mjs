@@ -97,6 +97,7 @@ test('Stem and leaf buffers retain anchored crowns, near details and correct dis
     'vallis',
     'lotus',
     'pearl',
+    'cuba',
     'willow',
     'carpet',
     'moss',
@@ -115,7 +116,9 @@ test('Stem and leaf buffers retain anchored crowns, near details and correct dis
         c = Math.cos(a),
         s = Math.sin(a)
       const h = floorY(it.x, it.z, 'meadow')
+      const point = new T.Vector3()
       for (let i = 0; i < position.count; i += 9) {
+        assert.ok(g.boundingSphere.containsPoint(point.fromBufferAttribute(position, i)), id)
         if (anchor.getW(i) < 0) continue
         const x = initial[4 * i],
           z = initial[4 * i + 2]

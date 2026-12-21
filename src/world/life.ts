@@ -8,6 +8,7 @@ import type { Kind, Setup, Tank } from './catalog.ts'
 import { objectY } from './setups.ts'
 import { Current, outside } from './flow.ts'
 import { SurfaceWaves } from './surface.ts'
+import { Carpet, liftedPearl, type OxygenSite } from './cuba.ts'
 
 export interface Animal {
   uid: number
@@ -281,6 +282,10 @@ export class Life {
   tank: Tank
   setup: Setup
   current = new Current()
+  carpet = new Carpet()
+  oxygen = 0
+  pearls: OxygenSite[] = []
+  leafMotion?: { leafPhase: { value: number }; leafStrength: { value: number } }
   surface = new SurfaceWaves()
   animals: Animal[] = []
   pellets: Food[] = []
@@ -303,8 +308,21 @@ export class Life {
     for (let i = 0; i < 126; i++) this.aerate(0.08, false)
   }
 
+  groundAt(x: number, z: number) {
+    return floorY(x, z, this.tank) + this.carpet.at(x, z)
+  }
+
+  settleCarpet() {
+    if (this.carpet.build(this.setup.items)) {
+      // Settle grazers on the edited surface even with the clock paused.
+      for (const a of this.animals)
+        if (isGround(a.kind)) a.pos.y = this.groundAt(a.pos.x, a.pos.z) + clearance(a.kind, a.length)
+    }
+  }
+
   refresh() {
     this.current.build(this.setup, this.tank, this.time)
+    this.settleCarpet()
     this.refuges = this.setup.items
       .filter((it) => it.id === 'anemone')
       .map((it) => new Vector3(it.x, objectY(it, this.tank) + it.scale * 0.91, it.z))
@@ -431,7 +449,7 @@ export class Life {
       const span = Math.max(pad, 0.48 * a.length)
       p.x = clamp(p.x, -EDGE + span, EDGE - span)
       p.z = clamp(p.z, BACK + span, FRONT - span)
-      const bottom = floorY(p.x, p.z, this.tank) + pad
+      const bottom = this.groundAt(p.x, p.z) + pad
       p.y = isGround(k)
         ? clamp(p.y, bottom, bottom + (k === 'cory' ? 0.096 : 0))
         : clamp(p.y, bottom, WATER - pad * 0.79)
@@ -473,7 +491,7 @@ export class Life {
           break
       }
     }
-    if (isGround(k)) pos.y = floorY(pos.x, pos.z, this.tank) + clearance(k, length)
+    if (isGround(k)) pos.y = this.groundAt(pos.x, pos.z) + clearance(k, length)
     const yaw = (s === 1 ? Math.PI : 0) + r(-0.4, 0.4)
     const extent = EDGE - Math.max(0.51, length * 0.57)
     const goal = new Vector3(s * r(extent - 1.4, extent), pos.y + r(-1.58, 1.58), pos.z + r(-1.26, 1.21))
@@ -574,7 +592,7 @@ export class Life {
       f.pos.x += f.vel.y * 0.24 * Math.sin(flutter) * dt
       f.pos.z += f.vel.y * 0.21 * Math.cos(flutter * 0.7) * dt
       outside(f.pos, this.current.obs, 0.03)
-      const g = floorY(f.pos.x, f.pos.z, this.tank) + 0.036
+      const g = this.groundAt(f.pos.x, f.pos.z) + 0.036
       if (f.pos.y < g) {
         f.pos.y = g
         f.vel.multiplyScalar(0.4)
@@ -643,7 +661,7 @@ export class Life {
           z = far + r(0.13, 1.54)
           if (explore > 0 && (i === 5 || i === 13)) y = r(6.56, high)
         }
-        const floor = floorY(x, z, this.tank) + pad
+        const floor = this.groundAt(x, z) + pad
         y = ground ? floor : Math.max(y, floor + 0.23)
         const d = Math.hypot(x - p.x, z - p.z)
         let score = r(0, 1.55) - 1.6 * Math.max(0, 4.2 - d) - 0.08 * Math.max(0, d - 14)
@@ -691,7 +709,7 @@ export class Life {
     const t = this.time * a.freq + uid * 23.475
     const zone = zones[k]
     const pad = clearance(k, size),
-      bottom = floorY(p.x, p.z, this.tank) + pad
+      bottom = this.groundAt(p.x, p.z) + pad
     const s = a.stroke
     if (s && !a.leader && !a.refuge) {
       s.sinceLeft = p.x < -EDGE * 0.67 ? 0 : s.sinceLeft + dt
@@ -917,8 +935,8 @@ export class Life {
       const d = size * 0.26,
         x = -d * Math.cos(a.yaw),
         z = d * Math.sin(a.yaw)
-      const front = floorY(p.x + x, p.z + z, this.tank)
-      const back = floorY(p.x - x, p.z - z, this.tank)
+      const front = this.groundAt(p.x + x, p.z + z)
+      const back = this.groundAt(p.x - x, p.z - z)
       angle = Math.atan2(front - back, 2 * d) - (k === 'shrimp' ? 0.037 : 0)
     }
     const oldPitch = a.pitch
@@ -978,9 +996,7 @@ export class Life {
     p.x = clamp(p.x, -EDGE + pad, EDGE - pad)
     p.z = clamp(p.z, BACK + pad, FRONT - pad)
     p.y = ground
-      ? floorY(p.x, p.z, this.tank) +
-        pad +
-        (mode === 'bottom' ? 0.09 * surge * (1 - 0.8 * (s?.settle ?? 0)) : 0)
+      ? this.groundAt(p.x, p.z) + pad + (mode === 'bottom' ? 0.09 * surge * (1 - 0.8 * (s?.settle ?? 0)) : 0)
       : clamp(p.y, bottom, top)
     if (a.stroke) {
       writeSpine(a, dt)
@@ -1028,6 +1044,34 @@ export class Life {
     a.phase += dt * beat * a.freq * (0.76 + 0.32 * surge) * (hungry ? 1.47 : 1)
   }
 
+  // One shared photosynthesis clock, with an independent starting phase
+  // for each leaf. Changing light or flow never jumps a bead to a new size.
+  private pearl(dt: number) {
+    const s = this.setup.settings
+    if (!this.pearls.length || !s.lights || !s.brightness || !s.bubbles) return
+    const rate = (s.brightness / 100) * (s.lighting === 'moon' ? 0.12 : 1) * clamp(s.bubbles / 75)
+    const advance = (dt * rate) / 64
+    this.oxygen = (this.oxygen + advance) % 1
+    for (const site of this.pearls) {
+      if (this.bubbles.length >= 960) break
+      if ((site.phase + this.oxygen) % 1 >= advance) continue
+      const size = site.radius
+      const strength = this.leafMotion?.leafStrength.value ?? s.current / 100
+      const clock = this.leafMotion?.leafPhase.value ?? this.time * (0.52 + 0.61 * strength)
+      const pos = liftedPearl(site, this.current.at(site.point, flow), clock, strength, this.time)
+      if (Math.abs(pos.x) >= EDGE || pos.z <= BACK || pos.z >= FRONT || pos.y + size >= WATER) continue
+      this.bubbles.push({
+        pos,
+        vel: new Vector3(0, 0.29, 0),
+        size,
+        // The air renderer fades newborn bubbles in over an eighth of a
+        // second. These are fully formed while still touching the leaf.
+        age: 0.125,
+        cap: 0,
+        noise: site.phase * tau,
+      })
+    }
+  }
   private aerate(dt: number, ripples: boolean) {
     const amount = this.setup.settings.bubbles / 100
     const r = this.r
@@ -1051,6 +1095,7 @@ export class Life {
       }
       this.debt[j] = debt % 1
     }
+    if (ripples) this.pearl(dt)
     for (let i = this.bubbles.length - 1; i >= 0; i--) {
       const b = this.bubbles[i],
         p = b.pos

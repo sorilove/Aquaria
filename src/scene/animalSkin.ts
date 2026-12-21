@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { GroundUniforms } from './bed.ts'
 import type { Kind } from '../world/catalog.ts'
 import type { TransmittedLight } from './lens.ts'
 import { lampGLSL } from './lightbar.ts'
@@ -125,7 +126,7 @@ export function animalSkin(
   k: Kind,
   map: T.Texture,
   spine: T.Texture,
-  bank: number,
+  ground: GroundUniforms,
   light: T.Color,
   film: TransmittedLight,
 ) {
@@ -152,7 +153,7 @@ export function animalSkin(
     Object.assign(shader.uniforms, {
       spineMap: { value: spine },
       fishCone: cone,
-      bankHeight: { value: bank },
+      ...ground,
     })
     shader.vertexShader =
       varying +
@@ -170,7 +171,10 @@ export function animalSkin(
         )
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal=normalNow;')
         .replace('#include <begin_vertex>', 'vec3 transformed=bent;')
-    if (!shader.fragmentShader.includes('#include <opaque_fragment>')) return
+    if (!shader.fragmentShader.includes('#include <opaque_fragment>')) {
+      shader.uniforms.fishCone = { value: new T.Vector2() }
+      return
+    }
     Object.assign(shader.uniforms, { ...film.uniforms, focused: film.subject, emitter: { value: light } })
     const pattern = markings[k]!
     shader.fragmentShader =

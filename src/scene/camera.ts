@@ -177,7 +177,7 @@ export class CameraRig {
   private frameFocus = true
   private speed = v()
   private eased = new T.Object3D()
-  private edit?: { x: number; y: number; wall: boolean }
+  private edit?: Item & { wall: boolean }
   private returning = false
   private diveYaw = 0
   private divePitch = 0
@@ -211,7 +211,7 @@ export class CameraRig {
     return this.ray
   }
   frameItem(item?: Item) {
-    this.edit = item ? { x: item.x, y: item.y, wall: isWall(item.id) } : undefined
+    this.edit = item ? { ...item, wall: isWall(item.id) } : undefined
     this.easeRate = 6.4
   }
   home(snap = false) {
@@ -242,6 +242,27 @@ export class CameraRig {
     this.yaw = 0
     this.pitch = -0.013
     this.easeRate = 3.28
+  }
+  // Start an ordinary free dive just above a foreground planting. If it
+  // touches the front glass, turn in from the side with more room.
+  lookAtPlant(item: Item, life: Life) {
+    const { x, z, scale } = item
+    const y = floorY(x, z, life.tank) + item.y + scale * 0.132
+    const range = Math.max(0.46, scale * (this.camera.aspect < 0.82 ? 1.17 : 0.99))
+    const dz = Math.min(FRONT - 0.31 - z, range * 0.979)
+    const dx = (x > 0 ? -1 : 1) * Math.sqrt(Math.max(0, range * range - dz * dz))
+    this.divePos.set(x + dx, y + 0.61 * range, z + dz)
+    this.constrainDive(life)
+    const offset = forward.copy(this.divePos).sub(target.set(x, y, z))
+    this.yaw = Math.atan2(offset.x, offset.z)
+    this.pitch = -Math.atan2(offset.y, Math.hypot(offset.x, offset.z))
+  }
+  private constrainDive(life: Life) {
+    const pos = outside(this.divePos, life.current.obs, 0.19)
+    pos.x = clamp(pos.x, -EDGE + 0.32, EDGE - 0.32)
+    pos.z = clamp(pos.z, BACK + 0.32, FRONT - 0.28)
+    pos.y = clamp(pos.y, floorY(pos.x, pos.z, life.tank) + 0.32, WATER - 0.28)
+    return pos
   }
   follow(a: Animal) {
     if (this.mode === 'display') this.home(true)
@@ -355,11 +376,7 @@ export class CameraRig {
       motion.clampLength(0, 1).multiplyScalar(press('shift') ? 5.54 : 2.64)
       this.speed.lerp(motion, 1 - Math.exp(-dt * 8.4))
       this.divePos.addScaledVector(this.speed, dt)
-      const pos = outside(this.divePos, life.current.obs, 0.19)
-      pos.x = clamp(pos.x, -EDGE + 0.32, EDGE - 0.32)
-      pos.z = clamp(pos.z, BACK + 0.32, FRONT - 0.28)
-      pos.y = clamp(pos.y, floorY(pos.x, pos.z, life.tank) + 0.32, WATER - 0.28)
-      origin.copy(pos)
+      origin.copy(this.constrainDive(life))
     } else if (this.mode === 'follow' && this.focus) {
       const animal = this.focus
       fov = portrait ? uprightFov : landscapeFov
@@ -501,7 +518,7 @@ export class CameraRig {
       if (this.edit) {
         // Move the working area clear of the sheet. Do not follow a drag
         // continuously, otherwise a finger would move its own reference plane.
-        const { x, y, wall } = this.edit
+        const { id, x, y, z, wall } = this.edit
         const bottomSheet = innerWidth <= 760 && innerHeight > innerWidth
         const targetX = clamp(x, -10.8, 10.8)
         if (bottomSheet) {
@@ -520,6 +537,14 @@ export class CameraRig {
           origin.set(clamp(targetX + 1, -10, 10), height, 16.5)
           this.eased.lookAt(forward.set(origin.x - aim, height - pivot, 17.13))
           fov = baseFov
+        }
+        if (id === 'cuba') {
+          // Frame the low crown above the dock (or the phone's bottom sheet).
+          const dy = origin.y - floorY(x, z, life.tank) - y - 0.13 * this.edit.scale
+          const depth = Math.hypot(origin.x - x, origin.z - z)
+          const bias = bottomSheet ? -0.109 : T.MathUtils.degToRad(fov * 0.105)
+          this.eased.rotation.reorder('YXZ')
+          this.eased.rotation.x = bias - Math.atan2(dy, depth)
         }
       } else {
         const subject = portrait && life.tank === 'forest' ? -1.18 : 0

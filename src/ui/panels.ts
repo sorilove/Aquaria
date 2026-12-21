@@ -18,6 +18,7 @@ import {
 } from '../world/catalog.ts'
 import type { Kind, Prop, Item } from '../world/catalog.ts'
 import type { Aquarium } from '../app.ts'
+import { frameLimits } from '../frameRate.ts'
 import { mediaUrl } from '../media.ts'
 import { icon } from './icons.ts'
 import type { Icon } from './icons.ts'
@@ -151,7 +152,9 @@ function edit(i: Item, water: number, t: Locale) {
           ? t.setTemp
           : t.flowRate
   return `<div class="edit">
-    <div class="editTitle">${propThumb(i.id)}<h3>${t.items[i.id]}</h3></div>
+    <div class="editTitle">${propThumb(i.id)}<h3>${t.items[i.id]}</h3>
+      ${i.id === 'cuba' ? button('inspectPlant:' + i.uid, t.inspectPlant, 'Focus') : ''}
+    </div>
     <p class="hint">${isDevice(i.id) ? t.notes[i.id] : t.moveHint}</p>
     ${device ? switches('toggle:' + i.uid, t.power, i.enabled, 'Power') + (i.id === 'heater' ? slider('item:temperature', powerLabel, Math.round(16 + i.power * 0.1), 16, 31, '°C') : slider('item:power', powerLabel, i.power, 0, 150)) : ''}
     ${i.id === 'heater' ? `<div class="subheading">${t.temperature} <b id="temperature">${water.toFixed(1)} °C</b></div>` : ''}
@@ -263,6 +266,13 @@ export function options(app: Aquarium, confirm: boolean) {
       .join('')}</div>
     <div class="subheading">${t.quality}</div>
     <div class="modes horizontal">${qualities.map((id) => button('quality:' + id, t.qualities[id], undefined, app.save.quality === id ? 'active' : '')).join('')}</div>
+    <div id="frame-limit-label" class="subheading">${t.frameLimit}</div>
+    <div class="modes horizontal" role="group" aria-labelledby="frame-limit-label">${frameLimits
+      .map(
+        (limit) =>
+          `<button type="button" data-act="frameLimit:${limit}" aria-pressed="${limit === app.save.frameLimit}" class="${limit === app.save.frameLimit ? 'active' : ''}"><span>${limit ? limit + ' fps' : t.nativeRate}</span></button>`,
+      )
+      .join('')}</div>
     ${slider('speed', t.speed, app.settings.speed, 25, 200)}
     ${slider('blur', t.blur, app.settings.blur)}
     ${switches('fps', t.fps, app.debug)}

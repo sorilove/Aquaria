@@ -232,7 +232,7 @@ export function overgrowth(root: T.Object3D, art: Assets, item: Item, tank: Tank
     c = v(),
     n = v(),
     p = v()
-  const g = new Surface(),
+  const g = new Surface({ uv: false, flexSize: 2 }),
     ends: number[] = [0]
   const moves = id === 'stone' || id === 'peak' || id === 'cliff'
   const patches: { source: Source; start: number; end: number }[] = []
@@ -284,7 +284,7 @@ export function overgrowth(root: T.Object3D, art: Assets, item: Item, tank: Tank
     Object.assign(s.uniforms, art.uniforms)
     s.vertexShader =
       `
-      attribute vec4 flex;
+      attribute vec2 flex;
       uniform float frameMix,leafPhase,leafStrength;
       uniform vec3 origin,bounds;
       uniform highp sampler3D currents,previous;

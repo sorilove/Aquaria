@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { EDGE, FRONT, BACK } from '../world/catalog.ts'
+import { EDGE, FRONT, BACK, bankHeight, type Tank } from '../world/catalog.ts'
+import { carpetRange, type Carpet } from '../world/cuba.ts'
 
 // Small stones are below the resolution of the key light's shadow map.
 // Project each rotated ellipsoid onto the bed, integrating the loss of
@@ -51,17 +52,26 @@ export class PebbleShade {
   }
 }
 
-// Conform the soft footprint of a moving fish to the same undulating
-// substrate as floorY. A horizontal shadow card would cut into a slope.
+export function groundUniforms(tank: Tank, carpet: Carpet) {
+  const map = new T.DataTexture(carpet.heights, carpet.width, carpet.height, T.RedFormat)
+  map.magFilter = map.minFilter = T.LinearFilter
+  return { bankHeight: { value: bankHeight(tank) }, carpetMap: { value: map } }
+}
+export type GroundUniforms = ReturnType<typeof groundUniforms>
+
+// Conform the feet and moving shadows to the same substrate as Life.groundAt.
 export const bedHeight = `
 uniform float bankHeight;
+uniform sampler2D carpetMap;
 float bedAt(vec2 p){
   float x=p.x,z=p.y;
+  vec2 uv=(p-vec2(${-EDGE},${BACK}))/vec2(${2 * EDGE},${FRONT - BACK});
+  float carpet=texture2D(carpetMap,uv).r*${carpetRange};
   float dx=abs(x+sin(z*.6))-6.6,dz=z+2.6;
   float bank=exp(-dx*dx/12.-dz*dz/11.);
   float bed=.48+.31*sin(1.17*x-.89*z)+.21*cos(1.83*z+.41*x);
   float crest=cos(7.58*z+1.31*x+1.17*sin(1.84*x+.87*z)+.66*sin(3.1*z-.47*x));
-  return .05+.04*sin(1.4*x+.4*sin(z))*cos(z*1.6)
+  return carpet+.05+.04*sin(1.4*x+.4*sin(z))*cos(z*1.6)
     +.023*cos(x*3.4+z*.7)+.33*clamp((-z+2.)/7.,0.,1.)
     +bankHeight*bank+.05*cos(x*.6-z*.7)
     +bed*(.042*crest+.018*crest*crest+.019*sin(3.7*x-3.24*z));

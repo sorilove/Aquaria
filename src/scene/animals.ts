@@ -4,11 +4,13 @@ import { tissue } from './shrimp.ts'
 import { putCoil } from './coil.ts'
 import { animalContact } from './animalContact.ts'
 import { finMask } from './finEdge.ts'
-import { bedHeight } from './bed.ts'
+import { bedHeight, groundUniforms, type GroundUniforms } from './bed.ts'
 import { FishPicker } from './fishPick.ts'
+import { SchoolView } from './school.ts'
+import { waterBounds } from './planeLens.ts'
 import type { TransmittedLight } from './lens.ts'
 import * as T from 'three'
-import { bankHeight, kinds, floorY } from '../world/catalog.ts'
+import { BACK, EDGE, FRONT, bankHeight, kinds } from '../world/catalog.ts'
 import type { Kind } from '../world/catalog.ts'
 import type { Animal, Life } from '../world/life.ts'
 import { creatureGeometry } from './creatures.ts'
@@ -16,7 +18,7 @@ import { jellyMaterial } from './jelly.ts'
 import { fishSkin } from './fishSkin.ts'
 import { poseWidth, putPose } from './finPose.ts'
 import { fishGeometry } from './fish.ts'
-import { depthFor, removeGroup } from './geometry.ts'
+import { depthFor, removeGroup, schoolGeometry } from './geometry.ts'
 
 const temp = new T.Object3D()
 const glint = new T.Color()
@@ -70,13 +72,7 @@ function fishShape(kind: Kind, texture: T.Texture) {
     source = fishGeometry(kind, mask)
     shapes.set(mask, source)
   }
-  const geometry = new T.BufferGeometry()
-  for (const [key, attribute] of Object.entries(source.attributes))
-    geometry.setAttribute(
-      key,
-      new T.BufferAttribute(attribute.array, attribute.itemSize, attribute.normalized),
-    )
-  geometry.setIndex(new T.BufferAttribute(source.index!.array, 1))
+  const geometry = schoolGeometry(source)
   geometry.userData.flank = source.userData.flank
   return geometry
 }
@@ -84,6 +80,7 @@ function fishShape(kind: Kind, texture: T.Texture) {
 export class Animals {
   group = new T.Group()
   batches: Batch[] = []
+  private views: SchoolView[] = []
   private detailGroups: { all: Animal[]; near: Animal[]; far: Animal[]; detailed: Set<Animal> }[] = []
   shadows: T.InstancedMesh
   life: Life
@@ -93,12 +90,15 @@ export class Animals {
   private preceding?: number
   private exposure = 0
   private emitter = new T.Color()
+  private ground: GroundUniforms
+  private bedRevision = -1
   constructor(life: Life, maps: Record<string, T.Texture>, film: TransmittedLight) {
     const count = Math.max(1, life.animals.filter((a) => a.stroke || a.undulation).length)
     this.palette = new Float32Array(count * poseWidth * 4)
     this.spine = new T.DataTexture(this.palette, poseWidth, count, T.RGBAFormat, T.FloatType)
     this.spine.needsUpdate = true
     this.life = life
+    this.ground = groundUniforms(life.tank, life.carpet)
     const members = new Map<Kind, Animal[]>()
     for (const a of life.animals) {
       if (!members.has(a.kind)) members.set(a.kind, [])
@@ -112,7 +112,7 @@ export class Animals {
       } else this.addBatch(k, list, maps, film)
     }
     const sha = new T.ShaderMaterial({
-      uniforms: { bankHeight: { value: bankHeight(life.tank) } },
+      uniforms: this.ground,
       vertexShader:
         bedHeight +
         `varying vec2 vUv; varying vec3 vContact;
@@ -146,6 +146,11 @@ export class Animals {
       Math.max(1, life.animals.length),
     )
     this.shadows.frustumCulled = false
+    const imprint = new T.Box3(
+      new T.Vector3(-EDGE - 6, -1, BACK - 6),
+      new T.Vector3(EDGE + 6, 1.43 + bankHeight(life.tank), FRONT + 6),
+    )
+    waterBounds(this.shadows, (frustum) => frustum.intersectsBox(imprint))
     this.group.add(this.shadows)
     this.update(1)
   }
@@ -163,10 +168,10 @@ export class Animals {
     const mat = fish
       ? fishSkin(k, map, this.spine, this.emitter, film, geo.userData.flank)
       : shrimp
-        ? shrimpSkin(k === 'krill', bankHeight(this.life.tank), this.emitter, film)
+        ? shrimpSkin(k === 'krill', this.ground, this.emitter, film)
         : k === 'jelly'
           ? jellyMaterial(this.emitter, film)
-          : animalSkin(k, map, this.spine, bankHeight(this.life.tank), this.emitter, film)
+          : animalSkin(k, map, this.spine, this.ground, this.emitter, film)
     const motion = new T.InstancedBufferAttribute(new Float32Array(4 * list.length), 4).setUsage(
       T.DynamicDrawUsage,
     )
@@ -202,11 +207,22 @@ export class Animals {
     mesh.renderOrder = k === 'jelly' ? 5 : 3
     this.group.add(mesh)
     const members = fish ? list : []
-    if (!shrimp) this.picker.add(mesh, members, list[0], this.spine, bankHeight(this.life.tank))
+    if (!shrimp) this.picker.add(mesh, members, list[0], this.spine, this.ground)
     const filaments =
       close && k === 'krill' && this.life.setup.counts.jelly ? translucentFringe(mesh) : undefined
+    this.views.push(new SchoolView(mesh, members, filaments))
     this.batches.push({ members, mesh, filaments, motion, gait, steering, variation })
     return members
+  }
+  beginView(camera: T.Camera, front: boolean) {
+    if (!this.group.visible) return
+    visibleWater.setFromProjectionMatrix(
+      viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    )
+    for (const batch of this.views) batch.select(visibleWater, front)
+  }
+  endView() {
+    for (const batch of this.views) batch.restore()
   }
   private sortDetail(camera?: T.Camera, height = 0) {
     // Use the close mesh only within the lens. A shoal to the side
@@ -238,6 +254,10 @@ export class Animals {
     }
   }
   update(light: number, emitter?: T.Color, camera?: T.Camera, height = 0) {
+    if (this.bedRevision !== this.life.carpet.revision) {
+      this.ground.carpetMap.value.needsUpdate = true
+      this.bedRevision = this.life.carpet.revision
+    }
     this.sortDetail(camera, height)
     this.emitter.setRGB(0.79, 0.92, 1)
     if (emitter) this.emitter.lerp(emitter, 0.64)
@@ -278,8 +298,8 @@ export class Animals {
           const d = sz * (a.kind === 'shrimp' ? 0.16 : 0.219),
             x = d * Math.sin(a.yaw),
             z = d * Math.cos(a.yaw)
-          const low = floorY(a.pos.x - x, a.pos.z - z, this.life.tank)
-          const high = floorY(a.pos.x + x, a.pos.z + z, this.life.tank)
+          const low = this.life.groundAt(a.pos.x - x, a.pos.z - z)
+          const high = this.life.groundAt(a.pos.x + x, a.pos.z + z)
           temp.rotation.x = Math.atan2(low - high, 2 * d)
         }
         if (a.kind === 'crab') {
@@ -327,7 +347,7 @@ export class Animals {
           steering.setXYZW(i, horse ? w.bank : w.lag, horse ? resolved : w.follow, w.pair, w.load)
           row++
         }
-        const ground = floorY(a.pos.x, a.pos.z, this.life.tank)
+        const ground = this.life.groundAt(a.pos.x, a.pos.z)
         const dy = Math.max(0.01, a.pos.y - ground)
         temp.position.y = ground + 0.037
         temp.rotation.set(0, a.yaw, 0)
@@ -387,6 +407,7 @@ export class Animals {
     return hit
   }
   dispose() {
+    this.ground.carpetMap.value.dispose()
     this.picker.dispose()
     this.spine.dispose()
     removeGroup(this.group)

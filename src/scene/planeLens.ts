@@ -1,6 +1,13 @@
 import * as T from 'three'
 import { FRONT } from '../world/catalog.ts'
 
+// The linear camera frustum is only valid for passes that don't bend rays.
+// Keep a separate test per mesh so shadow cameras also get their own test.
+const bounds = new WeakMap<T.Object3D, T.Object3D['intersectsFrustum']>()
+export function waterBounds(mesh: T.Mesh, test: T.Object3D['intersectsFrustum']) {
+  bounds.set(mesh, test)
+}
+
 // The close framing already uses the underwater virtual eye. At the
 // transition across the glass blend from unit index to avoid a visual jump.
 export function frontIndex(z: number) {
@@ -72,6 +79,12 @@ export class PaneProjection {
     root.traverse((object) => {
       const mats = (object as T.Mesh).material
       if (!mats) return
+      const test = bounds.get(object)
+      if (test) {
+        object.frustumCulled = true
+        object.intersectsFrustum = (frustum) => this.field.value.x !== 0 || test(frustum)
+        bounds.delete(object)
+      }
       if (Array.isArray(mats)) {
         for (const mat of mats) this.install(mat)
       } else this.install(mats)

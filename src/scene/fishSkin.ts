@@ -565,6 +565,9 @@ export function fishSkin(
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal=finN;')
         .replace('#include <begin_vertex>', 'vec3 transformed=swim;')
     if (!shader.fragmentShader.includes('#include <opaque_fragment>')) {
+      // The light sees the physical width. Never inherit the subpixel
+      // adjustment of whichever camera last saw this shoal.
+      shader.uniforms.fishCone = { value: new T.Vector2() }
       // Three copies the original atlas and alphaTest to custom depth
       // materials. Pectorals sweep over clear parts of that atlas, even
       // though the live membrane has its own pigment. The traced, closed

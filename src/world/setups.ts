@@ -1,3 +1,4 @@
+import { frameLimit, type FrameLimit } from '../frameRate.ts'
 import {
   BACK,
   FRONT,
@@ -422,6 +423,17 @@ export function preset(tank: Tank): Setup {
         add('stone', s * 9.95, bank + 1.86, 0.42, s * 80)
       }
     })
+  // Keep the earlier seeds for the established banks. Short runners along
+  // their toes frame an open gravel path down the middle of the tank.
+  if (tank === 'meadow') {
+    add('cuba', -5.14, 2.34, 1.32, -17)
+    add('cuba', -3.39, 2.71, 1.17, 14)
+    add('cuba', -2.13, 2.11, 1.04, 36)
+    add('cuba', -1.04, 1.46, 0.83, 4)
+    add('cuba', 1.94, 1.56, 1.06, -28)
+    add('cuba', 3.47, 2.08, 1.42, -8)
+    add('cuba', 5.24, 2.43, 1.11, 23)
+  }
   return { settings, counts, items, sizes: {} }
 }
 
@@ -443,6 +455,7 @@ export interface Save {
   autoLanguage: boolean
   rooms: Partial<Record<Tank, Setup>>
   quality: Quality
+  frameLimit: FrameLimit
   sound: SoundLevels
 }
 export const limits = {
@@ -523,11 +536,12 @@ export function restore(): Save {
         ...languageSettings(manual),
         rooms,
         quality: ['high', 'low'].includes(data.quality) ? data.quality : 'auto',
+        frameLimit: frameLimit(data.frameLimit),
         sound: readLevels(data.sound),
       }
     }
   } catch {
     /* Storage can be disabled. Keep the simulation usable in memory. */
   }
-  return { tank: 'forest', ...languageSettings(), rooms: {}, quality: 'auto', sound: readLevels() }
+  return { tank: 'forest', ...languageSettings(), rooms: {}, quality: 'auto', frameLimit: 0, sound: readLevels() }
 }

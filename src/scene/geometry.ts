@@ -8,6 +8,23 @@ const none: Four = [0, 0, 0, 0]
 const white = new T.Color(1, 1, 1)
 export const v = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
 
+// Hundreds of small buds and feelers share the same cross sections.
+// Cache only the unit circles, never their positions or display normals.
+const rings = new Map<number, Float64Array>()
+function ring(sides: number) {
+  let values = rings.get(sides)
+  if (!values) {
+    values = new Float64Array((sides + 1) * 2)
+    for (let i = 0; i <= sides; i++) {
+      const a = (i / sides) * tau
+      values[i * 2] = Math.cos(a)
+      values[i * 2 + 1] = Math.sin(a)
+    }
+    rings.set(sides, values)
+  }
+  return values
+}
+
 // Procedural surfaces have densely packed xyz floats with a single index.
 // Accumulate the same area-weighted face normals directly in that layout.
 // Keep the order of the sums so the two sides of a joined fin agree.
@@ -49,6 +66,12 @@ function smoothNormals(p: Float32Array, faces: number[]) {
 }
 
 export class Surface {
+  private mapped: boolean
+  private flexSize: 0 | 2 | 4
+  constructor(channels: { uv?: boolean; flexSize?: 0 | 2 | 4 } = {}) {
+    this.mapped = channels.uv !== false
+    this.flexSize = channels.flexSize ?? 4
+  }
   primitiveUV = true
   curveSamples?: number
   points: number[] = []
@@ -59,8 +82,9 @@ export class Surface {
   vertex(x: number, y: number, z: number, u: number, v: number, tint: T.Color = white, flex: Four = none) {
     this.points.push(x, y, z)
     this.colors.push(tint.r, tint.g, tint.b)
-    this.uv.push(u, v)
-    this.flex.push(flex[0], flex[1], flex[2], flex[3])
+    if (this.mapped) this.uv.push(u, v)
+    if (this.flexSize === 4) this.flex.push(flex[0], flex[1], flex[2], flex[3])
+    else if (this.flexSize === 2) this.flex.push(flex[0], flex[1])
   }
   grid(cols: number, rows: number, emit: (u: number, v: number) => void, flip = false, wrap = false) {
     const start = this.points.length / 3
@@ -97,6 +121,7 @@ export class Surface {
     if (this.curveSamples) spine.arcLengthDivisions = this.curveSamples
     const { normals, binormals } = spine.computeFrenetFrames(steps, false)
     const tint = col.clone()
+    const circle = ring(sides)
     const pt = v(),
       centre = v()
     let rad = 0
@@ -114,9 +139,10 @@ export class Surface {
           if (end) tint.copy(col).lerp(end, t)
         }
         const width = rad * (1 + wobble * (Math.sin(angle * 5 + 7 * t) + Math.cos(angle * 8 - 5 * t) * 0.5))
+        const at = 2 * Math.round(u * sides)
         pt.copy(centre)
-          .addScaledVector(normals[j], Math.cos(angle) * width)
-          .addScaledVector(binormals[j], Math.sin(angle) * width)
+          .addScaledVector(normals[j], circle[at] * width)
+          .addScaledVector(binormals[j], circle[at + 1] * width)
         this.vertex(
           pt.x,
           pt.y,
@@ -140,16 +166,23 @@ export class Surface {
     }
   }
   sphere(p: V3, r: V3, col: T.Color, cols = 12, rows = 8, anim?: Four) {
+    const circle = ring(cols)
+    let radial = 0,
+      y = 0
     this.grid(
       cols,
       rows,
       (u, t) => {
-        const a = u * tau,
-          b = (t - 0.5) * Math.PI
+        const a = 2 * Math.round(u * cols)
+        if (!a) {
+          const b = (t - 0.5) * Math.PI
+          radial = Math.cos(b)
+          y = p[1] + Math.sin(b) * r[1]
+        }
         this.vertex(
-          p[0] + Math.cos(a) * Math.cos(b) * r[0],
-          p[1] + Math.sin(b) * r[1],
-          p[2] + Math.sin(a) * Math.cos(b) * r[2],
+          p[0] + circle[a] * radial * r[0],
+          y,
+          p[2] + circle[a + 1] * radial * r[2],
           this.primitiveUV ? u : 0,
           this.primitiveUV ? t : 0,
           col,
@@ -159,15 +192,20 @@ export class Surface {
       true,
     )
   }
+  // Consume the construction arrays. Closures for terrain edits and
+  // materials can outlive the builder for the entire lifetime of a tank.
+  // Only the typed vertex buffers should stay attached to it.
   finish(animated = true) {
     const g = new T.BufferGeometry()
     const xyz = new Float32Array(this.points)
     g.setAttribute('position', new T.BufferAttribute(xyz, 3))
     g.setAttribute('color', new T.Float32BufferAttribute(this.colors, 3))
-    g.setAttribute('uv', new T.Float32BufferAttribute(this.uv, 2))
-    if (animated) g.setAttribute('flex', new T.Float32BufferAttribute(this.flex, 4))
+    if (this.mapped) g.setAttribute('uv', new T.Float32BufferAttribute(this.uv, 2))
+    if (animated && this.flexSize)
+      g.setAttribute('flex', new T.Float32BufferAttribute(this.flex, this.flexSize))
     g.setIndex(this.faces)
     g.setAttribute('normal', smoothNormals(xyz, this.faces))
+    this.points.length = this.colors.length = this.uv.length = this.flex.length = this.faces.length = 0
     g.computeBoundingSphere()
     return g
   }
@@ -200,6 +238,17 @@ export function depthFor(surface: T.Material) {
   depth.onBeforeCompile = surface.onBeforeCompile
   surface.addEventListener('dispose', () => depth.dispose())
   return depth
+}
+
+// Instance attributes, index selection and GL lifetime belong to one
+// school. The immutable rest pose can be shared with the species cache.
+export function schoolGeometry(source: T.BufferGeometry) {
+  const geometry = new T.BufferGeometry()
+  for (const [name, attr] of Object.entries(source.attributes))
+    geometry.setAttribute(name, new T.BufferAttribute(attr.array, attr.itemSize, attr.normalized))
+  geometry.setIndex(new T.BufferAttribute(source.index!.array, 1))
+  geometry.boundingSphere = source.boundingSphere?.clone() ?? null
+  return geometry
 }
 
 export function removeGroup(group: T.Object3D, materials = true) {

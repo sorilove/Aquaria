@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { bedHeight } from './bed.ts'
+import { bedHeight, type GroundUniforms } from './bed.ts'
 import { lampGLSL } from './lightbar.ts'
 import type { TransmittedLight } from './lens.ts'
 import { tissue, toePositions } from './shrimp.ts'
@@ -461,7 +461,7 @@ const shine = `
   #include <opaque_fragment>
 `
 
-export function shrimpSkin(krill: boolean, bank: number, light: T.Color, film: TransmittedLight) {
+export function shrimpSkin(krill: boolean, ground: GroundUniforms, light: T.Color, film: TransmittedLight) {
   const mat = new T.MeshPhongMaterial({
     side: T.DoubleSide,
     vertexColors: true,
@@ -484,7 +484,7 @@ export function shrimpSkin(krill: boolean, bank: number, light: T.Color, film: T
   }
   mat.onBeforeCompile = (shader) => {
     const header = parts + varyings + `const bool pelagic=${krill};\n`
-    Object.assign(shader.uniforms, { bankHeight: { value: bank }, cone })
+    Object.assign(shader.uniforms, ground, { cone })
     shader.vertexShader =
       header +
       bedHeight +
@@ -496,7 +496,10 @@ export function shrimpSkin(krill: boolean, bank: number, light: T.Color, film: T
         )
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal=liveNormal;')
         .replace('#include <begin_vertex>', 'vec3 transformed=live;')
-    if (!shader.fragmentShader.includes('#include <opaque_fragment>')) return
+    if (!shader.fragmentShader.includes('#include <opaque_fragment>')) {
+      shader.uniforms.cone = { value: 0 }
+      return
+    }
     Object.assign(shader.uniforms, { ...film.uniforms, focused: film.subject, emitter: { value: light } })
     shader.fragmentShader =
       header +

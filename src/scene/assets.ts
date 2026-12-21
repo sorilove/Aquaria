@@ -4,6 +4,7 @@ import { mediaUrl } from '../media.ts'
 import { NX, NY, NZ, flowInterval } from '../world/flow.ts'
 import type { Current } from '../world/flow.ts'
 import { BACK, EDGE, FRONT, WATER, landscapes } from '../world/catalog.ts'
+import type { Resources } from './resources.ts'
 
 const maps = [
   'discus',
@@ -33,23 +34,36 @@ export class Assets {
     seconds: { value: 0 },
     leafPhase: { value: 0 },
     leafStrength: { value: 0 },
+    oxygen: { value: 0 },
     waterShape: { value: null as T.Texture | null },
     currents: { value: this.field },
     strength: { value: 0.5 },
     bounds: { value: new T.Vector3(EDGE * 2, WATER, FRONT - BACK) },
     origin: { value: new T.Vector3(-EDGE, 0, BACK) },
   }
-  async load(progress: (percent: number) => void) {
+  missing(need: Resources) {
+    for (const name of need.images) if (!this.maps[name]) return true
+    for (const name of need.models) if (!this.stones[name]) return true
+    return false
+  }
+  async load(progress: (percent: number) => void = () => {}, need?: Resources) {
     const tex = new T.TextureLoader(),
       gltf = new GLTFLoader()
-    const files = [
-      ...maps,
-      ...textures.flatMap((k) => [k + '_diff', k + '_nor_gl']),
-      ...['sand', 'gravel', 'pebbles', 'coral'].map((k) => k + '_relief'),
-    ]
+    const files = (
+      need
+        ? [...need.images]
+        : [
+            ...maps,
+            ...textures.flatMap((k) => [k + '_diff', k + '_nor_gl']),
+            ...['sand', 'gravel', 'pebbles', 'coral'].map((k) => k + '_relief'),
+          ]
+    ).filter((name) => !this.maps[name])
+    const specimens = (need ? [...need.models] : models).filter((name) => !this.stones[name])
     let ready = 0
-    const done = () => progress(++ready / (files.length + models.length))
-    await Promise.all([
+    const done = () => progress(++ready / (files.length + specimens.length))
+    // On a failed transfer let the other requests settle before cleanup.
+    // A retry can never race a late decode from the previous selection.
+    const results = await Promise.allSettled([
       ...files.map(async (name) => {
         const t = await tex.loadAsync(mediaUrl('tex/' + name + '.webp'))
         if (!name.endsWith('_nor_gl') && !name.endsWith('_relief')) t.colorSpace = T.SRGBColorSpace
@@ -59,7 +73,7 @@ export class Assets {
         this.maps[name] = t
         done()
       }),
-      ...models.map(async (name) => {
+      ...specimens.map(async (name) => {
         const glb = await gltf.loadAsync(mediaUrl('models/' + name + '.glb'))
         const list = (this.stones[name] = [] as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[])
         glb.scene.traverse((obj) => {
@@ -78,6 +92,34 @@ export class Assets {
         done()
       }),
     ])
+    for (const result of results) if (result.status === 'rejected') throw result.reason
+  }
+
+  // Only release after the old scene has been removed. Photos have their
+  // own lifetime in Photos.activate. A specimen can share maps internally.
+  retain(files: Resources) {
+    for (const [name, texture] of Object.entries(this.maps)) {
+      if (name === 'photo' || files.images.has(name)) continue
+      texture.dispose()
+      delete this.maps[name]
+    }
+    const textures = new Set<T.Texture>()
+    for (const [name, group] of Object.entries(this.stones)) {
+      if (files.models.has(name)) continue
+      for (const { geometry, material } of group) {
+        for (const value of Object.values(material)) if (value instanceof T.Texture) textures.add(value)
+        material.dispose()
+        geometry.dispose()
+      }
+      delete this.stones[name]
+    }
+    for (const texture of textures) {
+      texture.dispose()
+      if (typeof ImageBitmap !== 'undefined' && texture.image instanceof ImageBitmap) texture.image.close()
+    }
+  }
+
+  constructor() {
     for (const field of [this.field, this.previous]) {
       field.format = T.RGBAFormat
       field.minFilter = field.magFilter = T.LinearFilter

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" type="image/svg+xml" href="../aquaria.svg" />
+  <title>Aquaria 수조 성능 비교</title>
+  <style>
+    body { max-width: 56rem; margin: 1.5rem auto; padding: 0 1rem; background: #091b21; color: #e1f6f5;
+      font: 1rem/1.6 system-ui, sans-serif; font-variant-numeric: tabular-nums; word-break: keep-all }
+    h1 { font-size: 1.5rem }
+    p, th { color: #adc8ce; font-size: .92rem }
+    output, a { color: #85ebd9; font-weight: 650 }
+    nav { display: flex; flex-wrap: wrap; gap: .5rem 1rem }
+    a[aria-current] { color: white; text-decoration: none }
+    #current { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #041217 }
+    body:not([data-done]) { overflow: hidden }
+    body:not([data-done]) header, body:not([data-done]) output {
+      position: fixed; z-index: 1; inset: 0 0 auto; padding: .75rem 1.2rem; background: #03171deb;
+    }
+    body:not([data-done]) h1 { margin: 0 0 .3rem; font-size: 1.15rem }
+    body:not([data-done]) header p { margin: .3rem 0 0 }
+    body:not([data-done]) output { top: auto; bottom: 0 }
+    body[data-done] #current { display: none }
+    table canvas { width: 4.25rem; height: auto; vertical-align: middle; margin-right: .6rem; border-radius: 4px }
+    @media (max-height: 500px) { body:not([data-done]) :is(h1, header p) { display: none } }
+    div { overflow-x: auto }
+    table { width: 100%; border-collapse: collapse; text-align: right; white-space: nowrap }
+    td, th { border-bottom: 1px solid #25434b; padding: .4rem }
+    :is(th, td):first-child { text-align: left }
+  </style>
+  <body>
+    <header>
+      <h1>수조 성능 비교</h1>
+      <nav aria-label="측정 조건">
+        <a href="benchmark.html">1920 × 1080</a>
+        <a href="?large">3200 × 1800</a>
+        <a href="?large&amp;fps">3200 × 1800 · GPU 타이머 끄기</a>
+      </nav>
+      <p><span id="settings"></span> 창 크기를 바꾸거나 다른 탭으로 이동하지 마세요. 저장한 수조는 바뀌지 않습니다.</p>
+    </header>
+    <output>수조를 준비하고 있습니다.</output>
+    <canvas id="current" aria-label="측정 중인 수조"></canvas>
+    <div>
+      <table>
+        <thead><tr><th>수조와 시점</th><th>초당 화면 수</th><th>GPU 평균</th><th>GPU 95%</th><th>삼각형</th><th>그리기 호출</th><th>표면 이미지</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p>초당 화면 수는 브라우저에서 경과한 시간으로 구합니다. 모니터 주사율의 영향을 받습니다. GPU 시간은 한 장의 그래픽 처리 시간입니다. 95%는 100장 중 95장이 이 시간 안에 끝났다는 뜻입니다. 타이머를 끄거나 측정할 수 없는 경우 — 로 표시합니다.</p>
+    <p>삼각형과 그리기 호출은 반사와 그림자를 포함한 한 장당 평균입니다. 표면 이미지는 불러온 WebP 개수입니다.</p>
+    <script type="module" src="./benchmark.ts"></script>
+  </body>
+</html>

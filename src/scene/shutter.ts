@@ -64,8 +64,9 @@ export class Shutter {
     depthFrame: { value: null as T.Texture | null },
     exposure: { value: 0 },
   }
+  private empty = new T.BufferGeometry()
   private model = new T.Mesh(
-    new T.BufferGeometry(),
+    this.empty,
     new T.ShaderMaterial({
       uniforms: this.parameters,
       vertexShader: vs,
@@ -100,6 +101,11 @@ export class Shutter {
     const s = fish?.stroke
     this.uniforms.activeShutter.value = 0
     if (!s || !fish) {
+      if (this.tracking) {
+        this.velocity.dispose()
+        this.parameters.depthFrame.value = null
+        this.model.geometry = this.empty
+      }
       this.tracking = undefined
       return
     }

@@ -33,8 +33,8 @@ const path = (name) => new URL('../public/' + name, import.meta.url)
 test('Every preset, inventory section, poster and animal has a matching runtime asset', () => {
   assert.equal(tankList.length, 7)
   assert.equal(speciesList.length, 29)
-  assert.equal(propList.length, 37)
-  assert.deepEqual(decorSections, [0, 10, 16, 21, 30])
+  assert.equal(propList.length, 38)
+  assert.deepEqual(decorSections, [0, 11, 17, 22, 31])
   for (const t of tankList) {
     const a = preset(t)
     const b = preset(t)
@@ -100,7 +100,8 @@ test('Body sections, fins, radial arms, and rooted leaves produce finite meshes'
       roots = 0
     for (let i = 0; i < flex.count; i++) {
       if (position.getY(i) <= 0 && flex.getX(i) === 0) roots++
-      if (flex.getX(i) > 0.1) tips++
+      // A millimetre-scale leaf should flex much less than a long ribbon.
+      if (flex.getX(i) > (id === 'cuba' ? 0.01 : 0.1)) tips++
     }
     assert.ok(tips && roots, id)
     mesh.geometry.dispose()

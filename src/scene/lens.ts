@@ -142,6 +142,10 @@ export class MacroLens {
     }
   }
   begin(r: T.WebGLRenderer, enabled: boolean, width: number, height: number) {
+    if (this.enabled && !enabled) {
+      this.source.dispose()
+      this.circle.dispose()
+    }
     this.enabled = enabled
     if (!enabled) {
       r.setRenderTarget(null)
@@ -175,8 +179,8 @@ export class TransmittedLight {
   })
   uniforms = {
     surroundings: this.habitat.uniform,
-    throughFin: { value: this.plate.texture as T.Texture | null },
-    behindDepth: { value: this.plate.depthTexture as T.DepthTexture | null },
+    throughFin: { value: null as T.Texture | null },
+    behindDepth: { value: null as T.DepthTexture | null },
     baseLayer: { value: -1 },
     throughLens: { value: new T.Vector4() },
   }
@@ -209,6 +213,11 @@ export class TransmittedLight {
     this.subject.value = tag
   }
   subject = { value: -1 }
+  release() {
+    if (!this.uniforms.throughFin.value) return
+    this.uniforms.throughFin.value = this.uniforms.behindDepth.value = null
+    this.plate.dispose()
+  }
   end() {
     this.subject.value = -1
   }

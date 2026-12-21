@@ -1,6 +1,6 @@
 import { Color, BufferGeometry } from 'three'
 import { mix } from '../world/catalog.ts'
-import { section, Surface, tau } from './geometry.ts'
+import { schoolGeometry, section, Surface, tau } from './geometry.ts'
 import type { Four, V3 } from './geometry.ts'
 
 // Each component carries its anatomical attachment in flex.xyz. flex.w
@@ -623,5 +623,5 @@ export function shrimpGeometry(krill: boolean, close = true) {
     source = s.finish()
     cache.set(key, source)
   }
-  return source.clone()
+  return schoolGeometry(source)
 }

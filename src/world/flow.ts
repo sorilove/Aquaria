@@ -169,6 +169,7 @@ export class Current {
   vy = new Float32Array(N)
   vz = new Float32Array(N)
   blocked = new Uint8Array(N)
+  private walls = new Uint8Array(N)
   pressure = new Float32Array(N)
   private delta = new Float32Array(N)
   data = new Uint8Array(N * 4)
@@ -183,17 +184,42 @@ export class Current {
     this.heaters = setup.items.filter((i) => i.id === 'heater' && i.enabled)
     this.jets = outlets(setup, tank)
     this.obs = obstacles(setup, tank)
-    const { blocked } = this
+    const { blocked, walls } = this
+    // Visit only the cells inside each solid's bounding box. Test their
+    // centres against the same ellipsoid, including at the glass.
+    blocked.fill(0)
+    for (let z = 0; z < NZ; z++)
+      for (let x = 0; x < NX; x++) {
+        const bottom = floorY(X(x), Z(z * PLANE), tank)
+        for (let y = 0; y < NY && Y(y * NX) < bottom; y++) blocked[cell(x, y, z)] = 1
+      }
+    for (const o of this.obs) {
+      const x0 = Math.max(0, Math.floor((o.x + EDGE - o.rx) / dx)),
+        x1 = Math.min(NX, Math.ceil((o.x + EDGE + o.rx) / dx))
+      const y0 = Math.max(0, Math.floor((o.y - o.ry) / dy)),
+        y1 = Math.min(NY, Math.ceil((o.y + o.ry) / dy))
+      const z0 = Math.max(0, Math.floor((o.z - BACK - o.rz) / dz)),
+        z1 = Math.min(NZ, Math.ceil((o.z - BACK + o.rz) / dz))
+      for (let z = z0; z < z1; z++)
+        for (let y = y0; y < y1; y++)
+          for (let x = x0; x < x1; x++) {
+            const k = cell(x, y, z)
+            if (((X(k) - o.x) / o.rx) ** 2 + ((Y(k) - o.y) / o.ry) ** 2 + ((Z(k) - o.z) / o.rz) ** 2 < 0.94)
+              blocked[k] = 1
+          }
+    }
+    // The tank and obstacle boundaries only change on an edit. Mark the
+    // closed faces once so each pressure iteration reads just one byte.
     for (let k = 0; k < N; k++) {
-      const x = X(k),
-        y = Y(k),
-        z = Z(k)
-      blocked[k] = +(
-        y < floorY(x, z, tank) ||
-        this.obs.some(
-          (o) => ((x - o.x) / o.rx) ** 2 + ((y - o.y) / o.ry) ** 2 + ((z - o.z) / o.rz) ** 2 < 0.94,
-        )
-      )
+      const x = k % NX,
+        y = Math.floor(k / NX) % NY
+      walls[k] =
+        (!x || blocked[k - 1] ? 1 : 0) |
+        (x === NX - 1 || blocked[k + 1] ? 2 : 0) |
+        (!y || blocked[k - NX] ? 4 : 0) |
+        (y === NY - 1 || blocked[k + NX] ? 8 : 0) |
+        (k < PLANE || blocked[k - PLANE] ? 16 : 0) |
+        (k >= N - PLANE || blocked[k + PLANE] ? 32 : 0)
     }
     this.pressure.fill(0)
     this.calculate(setup, time, true)
@@ -281,116 +307,147 @@ export class Current {
           }
     }
   }
-  calculate(setup: Setup, time: number, fast = false, swimmers: Swimmer[] = []) {
-    if (!fast && time - this.clock < flowInterval) return
-    this.clock = time
-    const { blocked, vx, vy, vz, delta, pressure, jets, data } = this
-    const base = setup.settings.current / 100
-    const swell = time * 0.63
-    // Return circulation and gentle swells. Flowing equipment injects a
-    // widening jet. A second, lower sink brings water back toward the intake.
-    for (let k = 0; k < N; k++) {
-      if (blocked[k]) {
-        vx[k] = vy[k] = vz[k] = pressure[k] = delta[k] = 0
-        continue
-      }
+  // A row spans the tank along X. Its 40 cells share the same ambient
+  // drift and the same Y/Z jet offsets. Keep double precision until the
+  // last jet and heater have contributed, just like the scalar solver.
+  private rowX = new Float64Array(NX)
+  private rowY = new Float64Array(NX)
+  private rowZ = new Float64Array(NX)
+  private ambientY = new Float64Array(PLANE)
+  private ambientZ = new Float64Array(PLANE)
+
+  private circulation(base: number, swell: number) {
+    const { rowX, rowY, rowZ, ambientY, ambientZ, blocked, vx, vy, vz } = this
+    for (let k = 0; k < PLANE; k++) {
       const x = X(k),
-        y = Y(k),
-        z = Z(k)
-      let u =
-        0.28 * Math.sin(y * 0.54 + z * 0.42 + swell * 0.36) + 0.12 * Math.cos(z * 1.34 + swell + y * 0.79)
-      let v = 0.06 * Math.sin(x * 0.58 - swell) * Math.sin(y * 0.32) + 0.025 * Math.cos(z * 0.82 - swell)
-      let w = 0.16 * Math.cos(x * 0.62 + swell * 0.4 + y * 0.3)
-      for (const j of jets) {
-        let a = x - j.pos.x,
-          b = y - j.pos.y,
-          c = z - j.pos.z
-        const dir = j.dir
-        const along = a * dir.x + b * dir.y + c * dir.z
-        if (along > -0.7 && along < 18) {
-          const air = j.id === 'air' || j.id === 'bio'
-          a += 0.15 * Math.cos(swell * 2.9 + b * 0.68)
-          b += 0.1 * Math.sin(swell * 2.31 + c)
-          const dist = Math.max(0, a * a + b * b + c * c - along * along)
-          const radius = 0.5 + Math.max(along, 0) * 0.155
-          if (dist < radius * radius * 7) {
-            const mag =
-              ((air ? 1.6 : 3.7) * j.power * Math.exp(-dist / (radius * radius))) /
-              (1 + 0.18 * Math.max(0, along))
-            u += dir.x * mag
-            v += dir.y * mag
-            w += dir.z * mag
+        y = Y(k)
+      ambientY[k] = 0.06 * Math.sin(x * 0.58 - swell) * Math.sin(y * 0.32)
+      ambientZ[k] = 0.16 * Math.cos(x * 0.62 + swell * 0.4 + y * 0.3)
+    }
+    for (let start = 0; start < N; start += NX) {
+      const y = Y(start),
+        z = Z(start),
+        row = start % PLANE
+      const rise = 0.025 * Math.cos(z * 0.82 - swell)
+      rowX.fill(
+        0.28 * Math.sin(y * 0.54 + z * 0.42 + swell * 0.36) + 0.12 * Math.cos(z * 1.34 + swell + y * 0.79),
+      )
+      for (let i = 0; i < NX; i++) {
+        rowY[i] = ambientY[row + i] + rise
+        rowZ[i] = ambientZ[row + i]
+      }
+      for (const { id, pos, dir, power } of this.jets) {
+        const intake = id === 'filter' || id === 'pump' || id === 'bio'
+        const amount = (id === 'air' || id === 'bio' ? 1.6 : 3.7) * power
+        const b0 = y - pos.y,
+          c = z - pos.z
+        const ax = 0.15 * Math.cos(swell * 2.9 + b0 * 0.68)
+        const by = 0.1 * Math.sin(swell * 2.31 + c)
+        const behind = c + 0.64
+        for (let i = 0; i < NX; i++) {
+          if (blocked[start + i]) continue
+          let a = X(i) - pos.x,
+            b = b0
+          const along = a * dir.x + b * dir.y + c * dir.z
+          if (along > -0.7 && along < 18) {
+            a += ax
+            b += by
+            const dist = Math.max(0, a * a + b * b + c * c - along * along)
+            const radius = 0.5 + Math.max(along, 0) * 0.155
+            if (dist < radius * radius * 7) {
+              const mag = (amount * Math.exp(-dist / (radius * radius))) / (1 + 0.18 * Math.max(0, along))
+              rowX[i] += dir.x * mag
+              rowY[i] += dir.y * mag
+              rowZ[i] += dir.z * mag
+            }
           }
-        }
-        if (j.id === 'filter' || j.id === 'pump' || j.id === 'bio') {
-          const lower = b + (j.id === 'pump' ? 0 : 1.7),
-            behind = c + 0.64
-          const mag = (j.power * 0.94) / (1 + a * a + lower * lower + behind * behind) ** 1.5
-          u -= a * mag
-          v -= lower * mag
-          w -= behind * mag
+          if (intake) {
+            const lower = b + (id === 'pump' ? 0 : 1.7)
+            const d = 1 + a * a + lower * lower + behind * behind
+            const mag = (power * 0.94) / (d * Math.sqrt(d))
+            rowX[i] -= a * mag
+            rowY[i] -= lower * mag
+            rowZ[i] -= behind * mag
+          }
         }
       }
       for (const heater of this.heaters) {
         const diff = 16 + Math.round(heater.power * 0.1) - this.temperature
-        const rise = y - heater.y
-        if (diff <= 0 || rise < -1.62 || Math.abs(x - heater.x) > 2.4) continue
-        const r2 = (x - heater.x) ** 2 + (z - heater.z - 0.48) ** 2
-        v += 0.27 * clamp(diff) * Math.exp(-r2 / (0.42 + 0.064 * rise)) * heater.scale
+        const height = y - heater.y
+        if (diff <= 0 || height < -1.62) continue
+        for (let i = 0; i < NX; i++) {
+          const dx = X(i) - heater.x
+          if (Math.abs(dx) > 2.4) continue
+          const r2 = dx ** 2 + (z - heater.z - 0.48) ** 2
+          rowY[i] += 0.27 * clamp(diff) * Math.exp(-r2 / (0.42 + 0.064 * height)) * heater.scale
+        }
       }
-      vx[k] = u * base
-      vy[k] = v * base
-      vz[k] = w * base
+      for (let i = 0; i < NX; i++) {
+        const k = start + i
+        if (blocked[k]) {
+          vx[k] = vy[k] = vz[k] = 0
+          continue
+        }
+        vx[k] = rowX[i] * base
+        vy[k] = rowY[i] * base
+        vz[k] = rowZ[i] * base
+      }
     }
-    if (base > 0) this.wakes(swimmers, base)
-    else pressure.fill(0)
+  }
+
+  calculate(setup: Setup, time: number, fast = false, swimmers: Swimmer[] = []) {
+    if (!fast && time - this.clock < flowInterval) return
+    this.clock = time
+    const { blocked, walls, vx, vy, vz, delta, pressure, data } = this
+    const base = setup.settings.current / 100
+    if (!base) {
+      // Keep the clock running so bent leaves still settle in still water.
+      vx.fill(0)
+      vy.fill(0)
+      vz.fill(0)
+      pressure.fill(0)
+      data.fill(128)
+      for (let i = 3; i < data.length; i += 4) data[i] = 255
+      this.revision++
+      return
+    }
+    this.circulation(base, time * 0.63)
+    this.wakes(swimmers, base)
     // Pressure projection with no-through-flow tank and obstacle boundaries.
     for (let k = 0; k < N; k++) {
       if (blocked[k]) continue
-      const x = k % NX,
-        y = Math.floor(k / NX) % NY
+      const w = walls[k]
       delta[k] =
         -0.5 *
-        ((x < NX - 1 ? vx[k + 1] : 0) -
-          (x ? vx[k - 1] : 0) +
-          (y < NY - 1 ? vy[k + NX] : 0) -
-          (y ? vy[k - NX] : 0) +
-          (k < N - PLANE ? vz[k + PLANE] : 0) -
-          (k >= PLANE ? vz[k - PLANE] : 0))
+        ((w & 2 ? 0 : vx[k + 1]) -
+          (w & 1 ? 0 : vx[k - 1]) +
+          (w & 8 ? 0 : vy[k + NX]) -
+          (w & 4 ? 0 : vy[k - NX]) +
+          (w & 32 ? 0 : vz[k + PLANE]) -
+          (w & 16 ? 0 : vz[k - PLANE]))
     }
     for (let iter = 0; iter < (fast ? 13 : 5); iter++) {
       for (let k = 0; k < N; k++) {
         if (blocked[k]) continue
-        const x = k % NX,
-          y = Math.floor(k / NX) % NY,
+        const w = walls[k],
           p = pressure[k]
         pressure[k] =
           (delta[k] +
-            (x && !blocked[k - 1] ? pressure[k - 1] : p) +
-            (x < NX - 1 && !blocked[k + 1] ? pressure[k + 1] : p) +
-            (y && !blocked[k - NX] ? pressure[k - NX] : p) +
-            (y < NY - 1 && !blocked[k + NX] ? pressure[k + NX] : p) +
-            (k >= PLANE && !blocked[k - PLANE] ? pressure[k - PLANE] : p) +
-            (k < N - PLANE && !blocked[k + PLANE] ? pressure[k + PLANE] : p)) /
+            (w & 1 ? p : pressure[k - 1]) +
+            (w & 2 ? p : pressure[k + 1]) +
+            (w & 4 ? p : pressure[k - NX]) +
+            (w & 8 ? p : pressure[k + NX]) +
+            (w & 16 ? p : pressure[k - PLANE]) +
+            (w & 32 ? p : pressure[k + PLANE])) /
           6
       }
     }
     for (let k = 0; k < N; k++) {
-      const x = k % NX,
-        y = Math.floor(k / NX) % NY
+      const w = walls[k]
       if (!blocked[k]) {
-        vx[k] =
-          !x || x === NX - 1 || blocked[k + 1] || blocked[k - 1]
-            ? 0
-            : vx[k] - 0.5 * (pressure[k + 1] - pressure[k - 1])
-        vy[k] =
-          !y || y === NY - 1 || blocked[k + NX] || blocked[k - NX]
-            ? 0
-            : vy[k] - 0.5 * (pressure[k + NX] - pressure[k - NX])
-        vz[k] =
-          k < PLANE || k >= N - PLANE || blocked[k + PLANE] || blocked[k - PLANE]
-            ? 0
-            : vz[k] - 0.5 * (pressure[k + PLANE] - pressure[k - PLANE])
+        vx[k] = w & 3 ? 0 : vx[k] - 0.5 * (pressure[k + 1] - pressure[k - 1])
+        vy[k] = w & 12 ? 0 : vy[k] - 0.5 * (pressure[k + NX] - pressure[k - NX])
+        vz[k] = w & 48 ? 0 : vz[k] - 0.5 * (pressure[k + PLANE] - pressure[k - PLANE])
       }
       data[4 * k] = clamp(Math.round(vx[k] * 42 + 128), 0, 255)
       data[4 * k + 1] = clamp(Math.round(vy[k] * 42 + 128), 0, 255)

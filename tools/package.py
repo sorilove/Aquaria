@@ -40,6 +40,7 @@ try:
         package.write(out / 'Aquaria.html', 'Aquaria/Aquaria.html')
         package.write(root / 'LICENSE', 'Aquaria/LICENSE')
         package.write(root / 'docs/aquaria.jpg', 'Aquaria/docs/aquaria.jpg')
+        package.write(root / 'docs/cuba.jpg', 'Aquaria/docs/cuba.jpg')
         package.write(root / launcher, 'Aquaria/' + launcher)
         package.write(root / 'tools/open.mjs', 'Aquaria/tools/open.mjs')
         for f in sorted((root / 'dist').rglob('*')):

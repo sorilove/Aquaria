@@ -1,4 +1,5 @@
 import { jellyPose } from './jelly.ts'
+import type { GroundUniforms } from './bed.ts'
 import { creatureMotion } from './creatureMotion.ts'
 import * as T from 'three'
 import type { Animal } from '../world/life.ts'
@@ -38,7 +39,7 @@ export class FishPicker {
   private pixel = new Uint8Array(4)
   private members: Animal[] = []
   private batches: { mesh: T.InstancedMesh<T.BufferGeometry, T.ShaderMaterial>; school: Animal[] }[] = []
-  add(source: T.InstancedMesh, school: Animal[], example: Animal, spine: T.Texture, bank: number) {
+  add(source: T.InstancedMesh, school: Animal[], example: Animal, spine: T.Texture, ground: GroundUniforms) {
     const other = !example.stroke
     const creature = other
       ? `
@@ -60,7 +61,7 @@ export class FishPicker {
       blending: T.NoBlending,
       uniforms: {
         firstInstance: { value: 0 },
-        bankHeight: { value: bank },
+        ...ground,
         spineMap: { value: spine },
         finWall: { value: source.geometry.userData.flank },
         fishCone: this.cone,

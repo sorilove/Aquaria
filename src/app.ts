@@ -1,6 +1,8 @@
 import * as T from 'three'
+import { FrameClock, type FrameLimit } from './frameRate.ts'
 import { Photos } from './scene/photos.ts'
 import { Assets } from './scene/assets.ts'
+import { roomResources } from './scene/resources.ts'
 import { Optics } from './scene/optics.ts'
 import { Animals } from './scene/animals.ts'
 import { Scenery } from './scene/scenery.ts'
@@ -18,6 +20,8 @@ import {
   WATER,
   clamp,
   floorY,
+  isDevice,
+  isPlant,
   isWall,
   countAll,
   maxItems,
@@ -25,7 +29,6 @@ import {
 } from './world/catalog.ts'
 import type { Prop, Item, Tank, Kind } from './world/catalog.ts'
 import { visibleAt } from './scene/picking.ts'
-import { isPlant } from './scene/plants.ts'
 import { v } from './scene/geometry.ts'
 import { translations } from './ui/locales/index.ts'
 import type { Save } from './world/setups.ts'
@@ -50,6 +53,7 @@ export class Aquarium {
   frameHook = () => {}
   notify = (_message: string) => {}
   private last = 0
+  private clock = new FrameClock()
   private frameCount = 0
   private period = 0
   private budget = 1
@@ -127,8 +131,13 @@ export class Aquarium {
       this.rig.clearKeys()
     })
   }
-  async boot(progress: (percent: number) => void) {
-    await Promise.all([this.art.load(progress), this.photos.restore()])
+  resources(tank: Tank, reset = false) {
+    const room = !reset && this.save.rooms[tank]
+    return roomResources(tank, room || preset(tank))
+  }
+  async boot(progress: (percent: number) => void, gallery = false) {
+    const files = gallery ? undefined : this.resources(this.tank)
+    await Promise.all([this.art.load(progress, files), this.photos.restore()])
     this.optics = new Optics(this.scene, this.renderer, this.art.maps)
     this.art.uniforms.waterShape = this.optics.waterShape
     const sight = new T.Raycaster()
@@ -159,6 +168,8 @@ export class Aquarium {
     if (reset || !this.save.rooms[tank]) this.save.rooms[tank] = preset(tank)
     this.life = new Life(tank, this.save.rooms[tank]!)
     this.decor = new Scenery(this.art, tank, this.room)
+    this.life.pearls = this.decor.pearls
+    this.life.leafMotion = this.art.uniforms
     this.particles = new Particles(this.life)
     this.animals = new Animals(this.life, this.art.maps, this.optics.transmission)
     this.scene.add(this.decor.group, this.particles.group, this.animals.group)
@@ -208,8 +219,14 @@ export class Aquarium {
     this.optics.resize(rw, rh, !lite)
     this.optics.reset()
   }
+  setFrameLimit(limit: FrameLimit) {
+    this.save.frameLimit = limit
+    this.period = this.frameCount = this.stable = 0
+    this.persist()
+  }
   render(t: number, force = true) {
     if (document.hidden) return
+    if (!force && !this.clock.ready(t, this.paused ? 0 : this.save.frameLimit)) return
     if (
       this.save.quality === 'auto' &&
       this.budget < 1 &&
@@ -244,6 +261,7 @@ export class Aquarium {
     this.dirty = false
     this.optics.light(this.settings)
     this.art.stream(this.life.current, this.life.time, this.settings.current)
+    this.art.uniforms.oxygen.value = this.life.oxygen
     this.decor.update(this.room, sim)
     this.animals.update(this.optics.glow, this.optics.key.color, this.camera, this.canvas.height)
     this.particles.update(sim, this.canvas.height, this.optics.glow, this.optics.rim.color)
@@ -276,7 +294,9 @@ export class Aquarium {
       this.fps = this.frameCount / this.period
       this.period = this.frameCount = 0
       if (this.save.quality === 'auto') {
-        if (this.fps < 32) {
+        // A chosen frame cap must not itself trigger a resolution cut.
+        const limited = this.save.frameLimit === 30
+        if (this.fps < (limited ? 24 : 32)) {
           this.stable = 0
           if (!this.low) {
             this.low = true
@@ -285,7 +305,7 @@ export class Aquarium {
             this.budget = Math.max(0.6, this.budget * 0.82)
             this.resize()
           }
-        } else if (this.fps > 53 && this.low) {
+        } else if (this.fps > (limited ? 28 : 53) && this.low) {
           // Recover after a temporary slowdown. Separate thresholds avoid
           // repeated changes on hardware close to the frame budget.
           if (++this.stable >= 8) {
@@ -339,6 +359,7 @@ export class Aquarium {
     const x = clamp(this.camera.position.x + (innerWidth > 840 ? -1.5 : 0), -8.3, 8.3)
     const item = makeItem(id, uid, x, 1.4)
     if (id === 'vallis' || id === 'lotus') item.z = -1.48
+    if (id === 'cuba') item.z = 2.9
     this.room.items.push(item)
     this.decor.add(item)
     this.select(item)
@@ -347,11 +368,11 @@ export class Aquarium {
   }
   remove() {
     if (!this.selected) return
-    const uid = this.selected.uid
+    const { uid, id } = this.selected
     this.room.items = this.room.items.filter((i) => i.uid !== uid)
     this.decor.remove(uid)
     this.select()
-    this.rebuild()
+    this.rebuild(id)
   }
   changeItem() {
     if (!this.selected) return
@@ -359,9 +380,13 @@ export class Aquarium {
     this.select(this.selected)
     this.rebuild()
   }
-  rebuild() {
-    this.decor.shade(this.room)
-    this.life.refresh()
+  rebuild(changed = this.selected?.id) {
+    if (!changed || !isDevice(changed)) this.decor.shade(this.room)
+    // Plants are permeable in the flow solver. Editing one never changes
+    // the outlets, solid obstacles, heaters or anemone refuges.
+    if (!changed || changed === 'cuba') this.life.pearls = this.decor.pearls
+    if (!changed || !isPlant(changed)) this.life.refresh()
+    else if (changed === 'cuba') this.life.settleCarpet()
     this.optics.reset()
     this.persist()
   }
@@ -378,6 +403,9 @@ export class Aquarium {
       if (!model) continue
       const p = hit.point
       if (Math.abs(p.x) > EDGE || p.y > WATER + 0.02 || p.z > FRONT || p.z < BACK) continue
+      if (model.name === 'cuba' && hit.uv && hit.uv.x < -3.5) {
+        if (Math.hypot(hit.uv.x + 5, 2 * hit.uv.y - 1) > 1) continue
+      }
       if (isPlant(model.name) && hit.uv && hit.uv.x > 0.00001) {
         const { x, y } = hit.uv
         if (!visibleAt(x > 1 ? this.art.maps.fronds : this.art.maps.leaves, x > 1 ? x - 1 : x, y, 0.42))
@@ -413,6 +441,8 @@ export class Aquarium {
     else i.z = clamp(this.pose.z, BACK + 0.64, FRONT - 0.71)
     this.decor.move(i)
     this.select(i)
+    if (isPlant(i.id)) this.decor.shade(this.room)
+    if (i.id === 'cuba') this.life.settleCarpet()
     this.optics.reset()
   }
   pickAnimal(x: number, y: number) {

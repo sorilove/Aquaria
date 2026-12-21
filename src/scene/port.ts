@@ -133,6 +133,12 @@ export class Port {
   reset() {
     this.last = -10
   }
+  release() {
+    // The target can be larger than the canvas. It is only sampled by
+    // the exterior. Three recreates its attachments on the next render.
+    this.target.dispose()
+    this.reset()
+  }
   render(
     renderer: T.WebGLRenderer,
     scene: T.Scene,

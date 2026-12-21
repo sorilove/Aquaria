@@ -31,6 +31,15 @@ const palettes: Record<Palette, number[]> = {
 }
 const lights: Record<Lighting, number> = { sun: 0xfff6df, warm: 0xffb875, moon: 0x789bff, aqua: 0x93edff }
 
+// Include the virtual copies of the surface in the two side panes and
+// the front. Allow room for crests, the meniscus and displaced glass rays.
+const reflectedSurface = new T.Box3(
+  v(-3 * EDGE, WATER - 0.55, BACK - 0.6),
+  v(3 * EDGE, WATER + 0.55, 2 * FRONT - BACK + 0.6),
+)
+const view = new T.Frustum()
+const viewProjection = new T.Matrix4()
+
 // Periodic bands of surface slopes shared by reflection and light refraction.
 function waves() {
   const N = 256,
@@ -520,8 +529,8 @@ export class Optics {
   private frontView: Port
   private sideView: Port
   private topView: T.Mesh
-  walls: T.Mesh<T.BoxGeometry, T.ShaderMaterial[]>
-  private reflectionWalls: T.ShaderMaterial[]
+  walls: T.Mesh<T.BoxGeometry, T.ShaderMaterial>
+  private reflectionWalls: T.ShaderMaterial
   private glass = [new Glass(-1), new Glass(1), new Glass(0)]
   key = new T.DirectionalLight(0xfff6dd, 2.13)
   amb = new T.HemisphereLight(0xdbfcff, 0x92a0a5, 1.32)
@@ -533,6 +542,7 @@ export class Optics {
   })
   private waterField = new WaterField()
   private projection = new PaneProjection()
+  private actors?: Animals
   get waterShape() {
     return this.waterField.uniforms.relief
   }
@@ -611,20 +621,26 @@ export class Optics {
   glow = 1
   constructor(scene: T.Scene, renderer: T.WebGLRenderer, maps: Record<string, T.Texture>) {
     this.maps = maps
+    scene.onBeforeRender = (_r, _scene, camera) => {
+      const plane = this.projection.field.value.x
+      if (plane <= 0) this.actors?.beginView(camera, plane < 0)
+    }
+    scene.onAfterRender = () => this.actors?.endView()
     if (!renderer.extensions.has('EXT_color_buffer_float')) {
       for (const target of [this.target, this.reflectMap, this.bloomA, this.bloomB])
         target.texture.type = T.UnsignedByteType
     }
-    const shader = (fragmentShader: string) =>
+    const shader = (fragmentShader: string, side: T.Side) =>
       new T.ShaderMaterial({
         uniforms: this.uniforms,
         fragmentShader,
-        side: T.DoubleSide,
+        side,
+        depthFunc: T.LessDepth,
         vertexShader: `varying vec3 wp;
       void main(){wp=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
       })
     this.waterField.init(this.uniforms, renderer.extensions.has('EXT_color_buffer_float'))
-    const surf = shader(surfaceFragment)
+    const surf = shader(surfaceFragment, T.DoubleSide)
     surf.vertexShader = surfaceVertex
     this.sheet = new T.Mesh(new T.PlaneGeometry(EDGE * 2, FRONT - BACK, 268, 120).rotateX(-Math.PI / 2), surf)
     this.sheet.position.set(0, WATER, (FRONT + BACK) / 2)
@@ -634,12 +650,23 @@ export class Optics {
     this.frontView = new Port(false, this.uniforms.relief, fp16)
     this.sideView = new Port(true, this.uniforms.relief, fp16)
     this.topView = this.sheet.clone()
+    // Shade the water and walls only after the opaque aquascape has
+    // filled depth. At equal depth the foreground still wins.
+    this.sheet.renderOrder = 7
     this.exterior.add(this.rimGlass, this.frontView.mesh, this.sideView.mesh, this.topView)
     scene.add(this.surfaceFilm.mesh)
     const walls = new T.BoxGeometry(EDGE * 2, WATER + 0.2, FRONT - BACK, 72, 26, 32)
-    const panes = [...walls.groups]
+    // Only the inner faces are seen through the glass. Join the four
+    // vertical sides for one draw, omitting the box's top and bottom.
+    const indices = walls.getIndex()!.array
+    let length = 0
+    for (const i of [0, 1, 4, 5]) {
+      const { start, count } = walls.groups[i]
+      indices.copyWithin(length, start, start + count)
+      length += count
+    }
     walls.clearGroups()
-    for (const i of [0, 1, 4, 5]) walls.addGroup(panes[i].start, panes[i].count, 0)
+    walls.setDrawRange(0, length)
     if (fp16) for (const glass of this.glass) glass.target.texture.type = T.HalfFloatType
     const [left, right, front] = this.glass
     Object.assign(this.uniforms, {
@@ -653,8 +680,9 @@ export class Optics {
       rightPane: { value: right.target.texture },
       frontPane: { value: front.target.texture },
     })
-    this.walls = new T.Mesh(walls, [shader(backgroundFragment)])
-    this.reflectionWalls = [shader('#define BOUNCE\n' + backgroundFragment)]
+    this.walls = new T.Mesh(walls, shader(backgroundFragment, T.BackSide))
+    this.walls.renderOrder = 8
+    this.reflectionWalls = shader('#define BOUNCE\n' + backgroundFragment, T.BackSide)
     this.walls.position.set(0, WATER * 0.5, (FRONT + BACK) / 2)
     this.fill.position.set(-2, 4, 9)
     this.rim.position.set(1, 5, -6)
@@ -763,7 +791,7 @@ export class Optics {
     u.intensity.value = (s.darkRoom ? 0 : 0.009) + this.glow
     u.sourceX.value = (s.angle - 50) * 0.159
     u.warm.value.setHex(lights[s.lighting])
-    u.shaft.value = s.shafts / 100
+    u.shaft.value = u.intensity.value ? s.shafts / 100 : 0
     u.caustics.value = (s.caustics / 100) * Math.min(1, gain)
     u.density.value = 0.11 + s.haze * 0.021
     u.swell.value = s.waves * 0.01
@@ -791,6 +819,7 @@ export class Optics {
   ) {
     const u = this.uniforms,
       time = life.time
+    this.actors = animals
     u.time.value = time
     u.ringCount.value = 0
     for (const ring of life.ripples) {
@@ -799,6 +828,10 @@ export class Optics {
       u.drops.value[u.ringCount.value++].set(ring.x, ring.z, age, ring.strength)
     }
     u.inside.value = +inside
+    if (u.exterior.value && !dry) {
+      this.frontView.release()
+      this.sideView.release()
+    }
     u.exterior.value = Number(!!dry)
     u.darkRoom.value = +life.setup.settings.darkRoom
     camera.updateMatrixWorld()
@@ -846,7 +879,7 @@ export class Optics {
       u.directions.value[k].set(Math.sin(angle) * 0.236, 0.9717, Math.cos(angle) * 0.236, lamp.scale)
       if (u.lampCount.value === 6) break
     }
-    this.waterField.render(r, life.surface, time, !!u.sharp.value, u.caustics.value > 0, dt)
+    this.waterField.render(r, life.surface, time, !!u.sharp.value, u.caustics.value > 0, dt, !u.swell.value)
     // Refresh moving silhouettes at a separate rate from the water pass.
     // Use simulation time so pausing leaves the lighting completely still.
     const refresh = this.key.shadow.needsUpdate
@@ -861,14 +894,27 @@ export class Optics {
     // A virtual eye can lie behind the room wall. Reflect only the wet contents.
     const planar = this.projection.field.value
     planar.set(0, 0)
-    this.projection.attach(scene)
-    this.projection.attach(particles.reflectedAir)
-    this.projection.attach(particles.airScene)
+    if (refresh) {
+      this.projection.attach(scene)
+      this.projection.attach(particles.reflectedAir)
+      this.projection.attach(particles.airScene)
+    }
     u.frontIOR.value = inside || dry ? 1 : frontIndex(camera.position.z)
     if (dry) dry.visible = false
     const mainWalls = this.walls.material
     this.walls.material = this.reflectionWalls
     const above = !!dry && camera.position.y > WATER
+    const seeSurface =
+      !!dry ||
+      view
+        .setFromProjectionMatrix(
+          viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+        )
+        .intersectsBox(reflectedSurface)
+    if (!seeSurface) {
+      this.lastMirror = -Infinity
+      this.sheet.visible = false
+    }
     // When looking through the top, resolve internal side reflections
     // before tracing the refracted view, otherwise the side panes go blank.
     if (above) {
@@ -880,12 +926,13 @@ export class Optics {
     const flip = +above !== u.above.value
     u.above.value = +above
     if (
-      flip ||
-      time - this.lastMirror > (u.sharp.value ? (above || inside ? 0.015 : 0.033) : 0.068) ||
-      refresh ||
-      camera.position.distanceToSquared(this.prevEye) > (above ? 0.0004 : 0.023) ||
-      1 - Math.abs(camera.quaternion.dot(this.prevAim)) > 0.00013 ||
-      Math.abs(this.observedFov - camera.fov) > 0.12
+      seeSurface &&
+      (flip ||
+        time - this.lastMirror > (u.sharp.value ? (above || inside ? 0.015 : 0.033) : 0.068) ||
+        refresh ||
+        camera.position.distanceToSquared(this.prevEye) > (above ? 0.0004 : 0.023) ||
+        1 - Math.abs(camera.quaternion.dot(this.prevAim)) > 0.00013 ||
+        Math.abs(this.observedFov - camera.fov) > 0.12)
     ) {
       this.observedFov = camera.fov
       this.prevEye.copy(camera.position)
@@ -947,7 +994,7 @@ export class Optics {
     if (!above)
       for (const pane of this.glass) pane.refresh(r, scene, camera, time, !!u.sharp.value, particles)
     this.walls.material = mainWalls
-    this.surfaceFilm.update(life.bubbles)
+    if (seeSurface) this.surfaceFilm.update(life.bubbles)
     // The surface shell is seen directly from above. Else it belongs
     // behind the glass, along with the underwater view of the surface.
     const filmParent = above ? this.exterior : scene
@@ -960,6 +1007,7 @@ export class Optics {
       u.sharp.value > 0 &&
       this.target.texture.type === T.HalfFloatType
     u.macroShot.value = +close
+    if (!close) this.transmission.release()
     if (close) {
       this.walls.material = this.reflectionWalls
       this.transmission.habitat.sample(
@@ -995,6 +1043,7 @@ export class Optics {
       r.render(scene, camera)
     }
     this.transmission.end()
+    this.sheet.visible = true
     this.surfaceFilm.mesh.visible = false
     this.rimGlass.visible = false
     if (u.sharp.value) {

@@ -1,8 +1,11 @@
 import { PebbleShade, sedimentMaterial } from './bed.ts'
+import { waterBounds } from './planeLens.ts'
 import { grit, deposits } from './shoalBed.ts'
 import * as T from 'three'
-import { BACK, EDGE, FRONT, WATER, clamp, floorY, isDevice, rng } from '../world/catalog.ts'
+import { BACK, EDGE, FRONT, WATER, clamp, floorY, isDevice, isPlant, rng } from '../world/catalog.ts'
 import type { Setup, Tank, Item } from '../world/catalog.ts'
+import { cubaBed, type OxygenSite } from '../world/cuba.ts'
+import { Footprints } from '../world/footprints.ts'
 import { reefObject } from './reef.ts'
 import { overgrowth } from './growth.ts'
 import { ornament } from './ornaments.ts'
@@ -10,7 +13,7 @@ import { equipmentModel } from './equipment.ts'
 import { objectY } from '../world/setups.ts'
 import { removeGroup, tau, v, Surface, depthFor } from './geometry.ts'
 import type { V3 } from './geometry.ts'
-import { foliage, frondMaterial, isPlant } from './plants.ts'
+import { foliage, frondMaterial } from './plants.ts'
 import type { Assets } from './assets.ts'
 
 // Clip only the underwater collection. The gallery lights, cabinet and glass
@@ -168,35 +171,62 @@ const sx = 292,
   sz = 152,
   groundWidth = EDGE * 2 + 0.001,
   groundDepth = FRONT - BACK + 0.001
-// Local contact shade is baked on the sand mesh. Recompute only when a
-// planting changes; the separate shadow map handles moving illumination.
+function shadeRadius(item: Item) {
+  if (item.y > 0.87 || isDevice(item.id)) return 0
+  if (item.id === 'cuba') return item.scale * 1.27
+  if (isPlant(item.id)) return item.scale * 0.76
+  return item.scale * (['peak', 'cliff', 'wood'].includes(item.id) ? 2.29 : 1.38)
+}
+// Rebuild only the changed patch of sand. Accumulate all overlaps in the
+// original placement order so repeated edits cannot leave a dark trail.
 function contactShade(mesh: T.Mesh, setup: Setup) {
+  const changes: Footprints = mesh.userData.shadeChanges
+  const area = changes.changed(setup.items, shadeRadius)
+  if (!area) return
   const { color, position } = mesh.geometry.attributes
   const base = mesh.userData.dry as Float32Array
-  const dim = new Float32Array(position.count)
   const dx = groundWidth / sx,
     dz = groundDepth / sz
+  const left = Math.max(0, Math.floor((area.left + groundWidth / 2) / dx) - 1)
+  const right = Math.min(sx, Math.ceil((area.right + groundWidth / 2) / dx) + 1)
+  const back = Math.max(0, Math.floor((area.back - BACK) / dz) - 1)
+  const front = Math.min(sz, Math.ceil((area.front - BACK) / dz) + 1)
+  const width = right - left + 1
+  const dim = new Float32Array(width * (front - back + 1))
   for (const item of setup.items) {
-    if (item.y > 0.87 || isDevice(item.id)) continue
-    const plant = isPlant(item.id)
-    const rad = item.scale * (plant ? 0.76 : ['peak', 'cliff', 'wood'].includes(item.id) ? 2.29 : 1.38)
+    const rad = shadeRadius(item)
+    if (!rad) continue
     const mx = (item.x + groundWidth / 2) / dx,
       mz = (item.z - BACK) / dz
-    const amount = (plant ? 0.71 : 1.25) * Math.max(0, 1 - item.y)
-    for (let j = Math.max(0, Math.floor(mz - rad / dz)); j <= Math.min(sz, Math.ceil(mz + rad / dz)); j++) {
-      for (let i = Math.max(0, Math.floor(mx - rad / dx)); i <= Math.min(sx, Math.ceil(mx + rad / dx)); i++) {
+    const x0 = Math.max(left, Math.floor(mx - rad / dx)),
+      x1 = Math.min(right, Math.ceil(mx + rad / dx))
+    const z0 = Math.max(back, Math.floor(mz - rad / dz)),
+      z1 = Math.min(front, Math.ceil(mz + rad / dz))
+    if (x0 > x1 || z0 > z1) continue
+    const mat = item.id === 'cuba' ? cubaBed(item) : null
+    const amount = (isPlant(item.id) ? 0.71 : 1.25) * Math.max(0, 1 - item.y)
+    for (let j = z0; j <= z1; j++) {
+      for (let i = x0; i <= x1; i++) {
         const n = i + j * (sx + 1),
+          k = i - left + (j - back) * width,
           x = position.getX(n) - item.x,
           z = position.getZ(n) - item.z
-        const falloff = Math.max(0, 1 - (x * x + z * z) / (rad * rad))
-        dim[n] += falloff * falloff * amount
+        if (mat) {
+          dim[k] += 2.14 * Math.sqrt(mat(position.getX(n), position.getZ(n)) / item.scale / 0.17)
+        } else {
+          const falloff = Math.max(0, 1 - (x * x + z * z) / (rad * rad))
+          dim[k] += falloff * falloff * amount
+        }
       }
     }
   }
-  for (let i = 0; i < position.count; i++) {
-    const s = base[i] / (1 + dim[i] * 1.37)
-    color.setXYZ(i, s * (1 - 0.09 * Math.min(1, dim[i])), s, s * 0.96)
-  }
+  for (let j = back; j <= front; j++)
+    for (let i = left; i <= right; i++) {
+      const n = i + j * (sx + 1)
+      const d = dim[i - left + (j - back) * width]
+      const s = base[n] / (1 + d * 1.37)
+      color.setXYZ(n, s * (1 - 0.09 * Math.min(1, d)), s, s * 0.96)
+    }
   color.needsUpdate = true
 }
 function substrate(art: Assets, tank: Tank, setup: Setup) {
@@ -208,7 +238,7 @@ function substrate(art: Assets, tank: Tank, setup: Setup) {
   const scale = floor === 'pebbles' ? 2.54 : floor === 'gravel' ? 1.68 : floor === 'coral' ? 1.68 : 2.03
   const gain = { sand: 2.98, gravel: 2.02, pebbles: 2.5, coral: 4.02 }[floor]
   const dry = new Float32Array(position.count)
-  const color = []
+  const color = new Float32Array(3 * position.count)
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i),
       z = position.getZ(i)
@@ -222,15 +252,17 @@ function substrate(art: Assets, tank: Tank, setup: Setup) {
         0.085 * Math.sin(2.16 * x + z) +
         0.052 * Math.sin(3.3 * z + x * 1.2))
     dry[i] = shade
-    color.push(shade, shade, shade * 0.91)
+    color[3 * i] = color[3 * i + 1] = dry[i]
+    color[3 * i + 2] = dry[i] * 0.96
   }
-  g.setAttribute('color', new T.Float32BufferAttribute(color, 3))
+  g.setAttribute('color', new T.BufferAttribute(color, 3))
   g.computeVertexNormals()
   const contact = new PebbleShade()
   const material = sedimentMaterial(art.maps, floor, contact)
   const base = new T.Mesh(g, material)
   base.receiveShadow = true
   base.userData.dry = dry
+  base.userData.shadeChanges = new Footprints()
   contactShade(base, setup)
   const skirt = new Surface()
   for (const side of [-1, 1])
@@ -252,6 +284,9 @@ function substrate(art: Assets, tank: Tank, setup: Setup) {
     }
   const strata = new T.Mesh(skirt.finish(false), material)
   strata.receiveShadow = true
+  // Skip the expensive sediment shader behind foreground leaves and stones.
+  base.renderOrder = strata.renderOrder = 5
+  material.depthFunc = T.LessDepth
   base.add(strata)
   const n = 4600
   const marine = ['reef', 'ruin', 'moon'].includes(tank) || floor === 'coral'
@@ -324,6 +359,13 @@ function substrate(art: Assets, tank: Tank, setup: Setup) {
   const grains = grit(tank, peb, chips, marine)
   const details = deposits(art, tank, marine)
   base.add(peb, grains, details.mesh)
+  // The usual bounding sphere extends above the waterline, even for
+  // pebbles. Use the bank's actual vertical range with room for the
+  // skirt, displaced chips and the full litter layer at every density.
+  g.computeBoundingBox()
+  const bed = g.boundingBox!.clone().expandByScalar(0.76)
+  for (const mesh of [base, strata, peb, grains, details.mesh])
+    waterBounds(mesh, (frustum) => frustum.intersectsBox(bed))
   // The bounds must include the full pool, even when first shown empty.
   for (const batch of [peb, grains]) batch.computeBoundingSphere()
   const update = (settings: Setup['settings']) => {
@@ -347,8 +389,8 @@ export class Scenery {
   group = new T.Group()
   private growth = new T.Uniform(0)
   objects = new Map<number, T.Object3D>()
-  leaf: T.Material
-  leafDepth: T.MeshDepthMaterial
+  private leaf?: T.Material
+  private leafDepth?: T.MeshDepthMaterial
   base: T.Mesh
   tank: Tank
   art: Assets
@@ -356,14 +398,19 @@ export class Scenery {
     this.art = art
     this.tank = tank
     this.growth.value = setup.settings.growth / 100
-    this.leaf = frondMaterial(art)
-    this.leafDepth = depthFor(this.leaf)
     this.base = substrate(art, tank, setup)
     this.group.add(this.base)
     for (const item of setup.items) this.add(item)
   }
   shade(setup: Setup) {
     contactShade(this.base, setup)
+  }
+  get pearls(): OxygenSite[] {
+    const sites: OxygenSite[] = []
+    for (const model of this.objects.values()) {
+      if (model.userData.pearls) sites.push(...model.userData.pearls)
+    }
+    return sites
   }
   scatter(setup: Setup) {
     this.base.userData.scatter(setup.settings)
@@ -379,8 +426,12 @@ export class Scenery {
   }
   add(it: Item) {
     const id = it.id
+    if (isPlant(id) && !this.leaf) {
+      this.leaf = frondMaterial(this.art)
+      this.leafDepth = depthFor(this.leaf)
+    }
     const model = isPlant(id)
-      ? foliage(it, this.leaf, this.tank)
+      ? foliage(it, this.leaf!, this.tank)
       : id === 'wood'
         ? wood(this.art, it.uid)
         : ['peak', 'stone', 'cliff', 'pile'].includes(id)
@@ -436,10 +487,14 @@ export class Scenery {
     const obj = this.objects.get(uid)
     if (obj) removeGroup(obj)
     this.objects.delete(uid)
+    if (obj && isPlant(obj.name) && ![...this.objects.values()].some((m) => isPlant(m.name))) {
+      this.leaf?.dispose()
+      this.leaf = this.leafDepth = undefined
+    }
   }
   dispose() {
     removeGroup(this.group)
-    this.leaf.dispose()
+    this.leaf?.dispose()
     this.objects.clear()
   }
 }

@@ -1,8 +1,10 @@
 import * as T from 'three'
 import { rng, mix, clamp, floorY } from '../world/catalog.ts'
 import type { Item, Tank } from '../world/catalog.ts'
+import type { OxygenSite } from '../world/cuba.ts'
 import type { Assets } from './assets.ts'
 import { Surface, tau, v } from './geometry.ts'
+import { cuba } from './cuba.ts'
 
 export function frondMaterial(art: Assets) {
   const m = new T.MeshPhongMaterial({
@@ -23,7 +25,7 @@ export function frondMaterial(art: Assets) {
     uniform highp sampler2D waterShape;
     uniform float frameMix;
     uniform vec3 bounds,origin;
-    uniform float seconds,leafPhase,leafStrength;
+    uniform float seconds,leafPhase,leafStrength,oxygen;
     varying float tip;
     vec3 sampleFlow(vec3 q){
       vec3 encoded=mix(texture(previous,q).xyz,texture(currents,q).xyz,frameMix);
@@ -35,8 +37,15 @@ export function frondMaterial(art: Assets) {
       #include <begin_vertex>
       vLeaf=botany;
       float strength=leafStrength;
+      if(botany.w>5.5){
+        // Grow from the contact point. Its displaced leaf and sphere use
+        // the same flow field up to the instant the free bubble takes over.
+        float maturity=fract(botany.z+oxygen);
+        vec3 offset=uv.y*(normal*vec3(1.,.93,1.)+vec3(0.,.76,0.));
+        transformed-=offset*(1.-sqrt(smoothstep(0.,.86,maturity)));
+      }
       vec3 wp=(modelMatrix*vec4(transformed,1.)).xyz;
-      vec3 axis=mat3(modelMatrix)*(position-anchor.xyz);
+      vec3 axis=mat3(modelMatrix)*(transformed-anchor.xyz);
       // A progressively delayed bend, anchored at the base. Stems and their
       // leaves use the same field, with additional flutter at each blade tip.
       float f=flex.x;
@@ -99,7 +108,10 @@ export function frondMaterial(art: Assets) {
           '#include <map_fragment>',
           `
         vec4 leaf=vMapUv.x<.00001?vec4(1.):vMapUv.x>1.?texture2D(fernMap,vMapUv-vec2(1.,0.)):texture2D(map,vMapUv);
-        if(vMapUv.x<=-1.99){
+        if(vMapUv.x< -3.5){
+          vec2 oval=vec2(vMapUv.x+5.,2.*vMapUv.y-1.);
+          if(dot(oval,oval)>1.) discard;
+        }else if(vMapUv.x<=-1.99){
           // Radiating ribs, secondary veins and fine mottling in polar
           // coordinates. Fade unresolved veins to keep distant leaves stable.
           float radius=vMapUv.y;
@@ -121,7 +133,26 @@ export function frondMaterial(art: Assets) {
           leaf.rgb=vec3(.57+1.73*fiber.g+.27*vein)*vec3(1.07,.99,.77);
         }
         float tissue=0., relief=0., translucence=.36;
-        if(vLeaf.w>.5 && vLeaf.w<3.5){
+        if(vLeaf.w>4.5 && vLeaf.w<5.5){
+          // HC Cuba is only a few millimetres across. Its waxy blade
+          // has a pale midrib, two fine arches and a thin translucent rim.
+          float x=vLeaf.x, t=vLeaf.y, seed=vLeaf.z;
+          float f=abs(x);
+          float pixel=max(fwidth(t),fwidth(x)*.5);
+          float close=1.-smoothstep(.042,.31,pixel);
+          float grain=sin(35.*t+9.*x+14.*seed)*cos(29.*x+5.*sin(15.*t+seed*12.));
+          float mottling=sin(14.*t+28.*seed+sin(x*19.))*cos(x*9.+3.*t+seed);
+          float line=abs(x+.032*sin(7.*t+9.*seed)*sin(3.14*t));
+          float mid=exp(-line*34.)*(1.-smoothstep(.47,.93,t));
+          float arch=abs(f-.68*sin(3.77*t-.43));
+          float veins=exp(-arch*19.)*smoothstep(.08,.25,t)*(1.-smoothstep(.65,.94,t));
+          float edge=smoothstep(.79,1.,length(vec2(x,2.*t-1.))+.028*grain);
+          tissue=close*(.51*mid+.193*veins);
+          relief=close*(.021*mid+.009*veins+.0026*grain);
+          translucence=.3+.37*t+.26*edge;
+          leaf.rgb=vec3(1.+tissue+close*(.067*grain+.219*edge+.082*mottling));
+          leaf.rgb+=vec3(.36,.073,-.083)*(tissue+edge*.53);
+        }else if(vLeaf.w>.5 && vLeaf.w<3.5){
           float s=vLeaf.x,t=vLeaf.y;
           float f=abs(s);
           float age=vLeaf.z;
@@ -155,7 +186,7 @@ export function frondMaterial(art: Assets) {
         // The blade pitches and twists in the current. Use the deformed
         // surface for part of the normal so the moving highlights follow it.
         vec3 face=cross(dFdx(vViewPosition),dFdy(vViewPosition));
-        normal=normalize(mix(normal,face*inversesqrt(max(1.e-16,dot(face,face))),.39));
+        normal=normalize(mix(normal,face*inversesqrt(max(1.e-16,dot(face,face))),vLeaf.w>4.5?.11:.39));
         vec2 grad=vec2(dFdx(relief),dFdy(relief));
         normal=normalize(normal+vec3(-grad*2.4,.0));
       `,
@@ -173,7 +204,21 @@ export function frondMaterial(art: Assets) {
         outgoingLight+=diffuseColor.rgb*glow*(.29+transmit*.62+.17*tissue);
         outgoingLight+=diffuseColor.rgb*vec3(.16,.093,.037)*glow*min(1.,tip);
         outgoingLight*=vec3(1.46,1.24,1.01)*(.96+.11*tip);
-        if(vLeaf.w>3.5){
+        if(vLeaf.w>5.5){
+          // Water to air. Beyond the critical angle the outer lens reflects
+          // the tank. Near its centre the green support shows through.
+          vec3 r=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+          float reflected=smoothstep(.244,.367,transmit);
+          float silver=smoothstep(-.16,.51,r.y);
+          float light=length(reflectedLight.indirectDiffuse)/max(.006,length(diffuseColor.rgb));
+          vec3 ceiling=mix(vec3(.016,.027,.013),vec3(.78,1.16,1.23),silver);
+          vec3 lens=outgoingLight*(1.63-.94*transmit)+vec3(.039,.064,.018)*light;
+          float spec=pow(max(0.,dot(r,normalize(vec3(-.54,.83,.21)))),16.);
+          float bar=exp(-92.*(r.z-.15)*(r.z-.15))*smoothstep(.32,.88,r.y);
+          float lip=smoothstep(.46,.87,transmit);
+          outgoingLight=mix(lens,ceiling*light*1.43,reflected)+
+             vec3(.91,.994,1.)*light*(4.8*spec+6.7*bar+.64*lip);
+        }else if(vLeaf.w>3.5 && vLeaf.w<4.5){
           // A trapped oxygen bead shares the blade's motion. The lens
           // transmits leaf colour in the middle and reflects at the rim.
           vec3 r=reflect(-normalize(vViewPosition),normal);
@@ -203,40 +248,40 @@ const atlas = [
   [606, 902],
   [926, 1248],
 ]
-const fernTypes = ['vallis', 'sword', 'nana', 'redStem', 'fern', 'carpet', 'pearl', 'willow', 'lotus', 'moss']
-export const isPlant = (id: string) => fernTypes.includes(id)
-
 // Reuse the actual blade vertices and normals for small projections in the
 // glass, in distant views and in shadow maps. Nothing can drift relative to
 // the stems, unlike an independent billboard or a second animation.
 class PlantSurface extends Surface {
+  smallLeaves = false
   private far: number[] = []
   override grid(cols: number, rows: number, emit: (u: number, v: number) => void, flip = false) {
     const start = this.points.length / 3
     super.grid(cols, rows, emit, flip)
     // Keep stem rings, their insertions and the round oxygen beads intact.
     const keep = cols === 5 || cols === 7 || (cols === 1 && rows === 8)
-    const dx = cols === 64 ? 2 : 1
-    const dy = keep ? 1 : 2
+    const smallOval = this.smallLeaves && cols === 2
+    const dx = cols === 64 || (this.smallLeaves && !keep) ? 2 : 1
+    const dy = keep || smallOval ? 1 : 2
     const stride = cols + 1
     for (let y = 0; y < rows; y += dy)
       for (let x = 0; x < cols; x += dx) {
         const a = start + y * stride + x,
-          b = a + dx
+          b = a + Math.min(cols - x, dx)
         const c = a + stride * Math.min(rows - y, dy),
-          d = c + dx
+          d = c + (b - a)
         if (flip) this.far.push(a, c, b, b, c, d)
         else this.far.push(a, b, c, b, d, c)
       }
   }
-  mesh(material: T.Material) {
-    const geometry = this.finish()
+  mesh(material: T.Material, threshold = 102) {
     const full = this.faces.length,
       far = this.far.length
+    const geometry = this.finish()
     const indices = geometry.getIndex()!.array
     const all = indices instanceof Uint32Array ? new Uint32Array(full + far) : new Uint16Array(full + far)
     all.set(indices)
     all.set(this.far, full)
+    this.far.length = 0
     geometry.setIndex(new T.BufferAttribute(all, 1))
     const mesh = new T.Mesh(geometry, material)
     const viewport = new T.Vector4(),
@@ -250,7 +295,7 @@ class PlantSurface extends Surface {
       const pixels =
         (viewport.w * 0.5 * Math.abs(camera.projectionMatrix.elements[5]) * mesh.scale.x) /
         Math.max(0.1, depth)
-      if (pixels < 102) distant()
+      if (pixels < threshold) distant()
       else detailed()
     }
     mesh.onBeforeShadow = distant
@@ -268,7 +313,7 @@ export function foliage(item: Item, leafMat: T.Material, tank: Tank = 'studio') 
   // transparency map of the blade atlas.
   g.primitiveUV = false
   const ties: number[] = []
-  const roots: { start: number; end: number; x: number; z: number }[] = []
+  const roots: { start: number; end: number; x: number; y: number; z: number }[] = []
   const botany: number[] = []
   function tag(s: number, t: number, seed: number, group: number) {
     while (botany.length < g.flex.length - 4) botany.push(0, 0, 0, 0)
@@ -276,10 +321,39 @@ export function foliage(item: Item, leafMat: T.Material, tank: Tank = 'studio') 
   }
   const anchor = (x: number, y: number, z: number, weight: number) => {
     if (ties.length < g.flex.length && weight >= 0)
-      roots.push({ start: ties.length / 4, end: g.flex.length / 4, x, z })
+      roots.push({ start: ties.length / 4, end: g.flex.length / 4, x, y, z })
     while (ties.length < g.flex.length) ties.push(x, y, z, weight)
   }
   const color = new T.Color()
+  const beads: { first: number; end: number; site: OxygenSite }[] = []
+  // Use the exact point on a blade, with its phase, bend and twist, for
+  // each trapped bubble. The sphere and its support share a terrain anchor.
+  function bead(i: number, rad: number, offset = 0.24) {
+    const fine = id === 'cuba'
+    const off = i * 4
+    const before = g.flex.length
+    const p = g.points
+    g.sphere(
+      [p[i * 3], p[i * 3 + 1] + offset * rad, p[i * 3 + 2]],
+      [rad, 0.93 * rad, rad],
+      fine ? color.fromArray(g.colors, i * 3) : color.setRGB(0.14, 0.38, 0.064),
+      fine ? 12 : 7,
+      fine ? 8 : 5,
+      [g.flex[off], g.flex[off + 1], g.flex[off + 2], g.flex[off + 3]],
+    )
+    for (let k = before; k < g.flex.length; k += 4)
+      botany.push(botany[off], botany[off + 1], botany[off + 2], fine ? 6 : 4)
+    if (fine) {
+      const first = before / 4,
+        end = g.flex.length / 4
+      for (let j = first; j < end; j++) g.uv[j * 2 + 1] = rad
+      beads.push({
+        first,
+        end,
+        site: { point: v(), axis: v(), phase: 0, radius: 0, bend: 0, sway: 0, gain: 1 },
+      })
+    }
+  }
   const root = v(),
     dir = v(),
     point = v(),
@@ -349,24 +423,15 @@ export function foliage(item: Item, leafMat: T.Material, tank: Tank = 'studio') 
         const col = Math.floor(cols * 0.5) + (j === 1 ? 1 : 0)
         const i = start + row * (cols + 1) + col
         const rad = 0.009 + width * (0.027 + 0.029 * Math.sin(j * 4 + phase) ** 2)
-        const p = g.points
-        const off = i * 4
-        const before = g.flex.length
-        g.sphere(
-          [p[i * 3], p[i * 3 + 1] + 0.24 * rad, p[i * 3 + 2]],
-          [rad, 0.93 * rad, rad],
-          color.setRGB(0.14, 0.38, 0.064),
-          7,
-          5,
-          [g.flex[off], phase, 1.33, speed],
-        )
-        for (let k = before; k < g.flex.length; k += 4)
-          botany.push(botany[off], botany[off + 1], bladeSeed, 4)
+        bead(i, rad)
       }
     }
   }
 
-  if (id === 'moss') {
+  if (id === 'cuba') {
+    g.smallLeaves = true
+    cuba(g, item.uid, r, anchor, tag, bead)
+  } else if (id === 'moss') {
     // Low, overlapping fans of Java moss. Each fork follows the parent tip
     // with additional compliance at the outermost pair of leaflets.
     for (let i = 0; i < 158; i++) {
@@ -643,13 +708,48 @@ export function foliage(item: Item, leafMat: T.Material, tank: Tank = 'studio') 
     }
   }
   anchor(0, 0, 0, 0)
-  const mesh = g.mesh(leafMat)
+  while (botany.length < g.flex.length) botany.push(0, 0, 0, 0)
+  const mesh = g.mesh(leafMat, id === 'cuba' ? 178 : 102)
+  mesh.renderOrder = 2
   const geometry = mesh.geometry
   geometry.setAttribute('anchor', new T.Float32BufferAttribute(ties, 4))
-  while (botany.length < g.flex.length) botany.push(0, 0, 0, 0)
   geometry.setAttribute('botany', new T.Float32BufferAttribute(botany, 4))
+  ties.length = botany.length = 0
+  if (g.smallLeaves) {
+    // Analytic sphere normals keep a tiny growing bead smooth all the way
+    // down to zero radius, even at the poles and across the UV seam.
+    const { normal, position, uv } = geometry.attributes
+    for (const { first, end } of beads) {
+      const radius = uv.getY(first)
+      const x = position.getX(first),
+        y = position.getY(first) + 0.93 * radius,
+        z = position.getZ(first)
+      for (let i = first; i < end; i++)
+        normal.setXYZ(
+          i,
+          (position.getX(i) - x) / radius,
+          (position.getY(i) - y) / (0.93 * radius),
+          (position.getZ(i) - z) / radius,
+        )
+    }
+    // Thousands of tiny leaves share one draw. Keep the height and anchor
+    // buffers editable at full precision, and pack the static attributes.
+    for (const name of ['normal', 'color', 'uv', 'flex', 'botany']) {
+      const attr = geometry.getAttribute(name)
+      const data = new Uint16Array(attr.array.length)
+      for (let i = 0; i < data.length; i++) data[i] = T.DataUtils.toHalfFloat(attr.array[i])
+      geometry.setAttribute(name, new T.Float16BufferAttribute(data, attr.itemSize))
+    }
+    mesh.userData.pearls = beads.map(({ first, site }) => {
+      site.phase = geometry.attributes.botany.getZ(first)
+      site.bend = geometry.attributes.flex.getX(first)
+      site.sway = geometry.attributes.flex.getY(first)
+      return site
+    })
+  }
   if (roots.length) {
     const { position, anchor } = geometry.attributes
+    const crown = geometry.boundingSphere!.clone()
     const rest = new Float32Array(position.count)
     for (let i = 0; i < rest.length; i++) rest[i] = position.getY(i)
     // Fit separate crowns to the actual bank under each root, including
@@ -659,19 +759,44 @@ export function foliage(item: Item, leafMat: T.Material, tank: Tank = 'studio') 
         c = Math.cos(a),
         s = Math.sin(a)
       const centre = floorY(item.x, item.z, tank)
-      for (const { start, end, x, z } of roots) {
+      let low = 0,
+        high = 0
+      for (const { start, end, x, y: base, z } of roots) {
         const y = floorY(item.x + (c * x + s * z) * item.scale, item.z + (c * z - s * x) * item.scale, tank)
         const lift = ((y - centre) / item.scale) * (1 - clamp(item.y / 0.62))
+        low = Math.min(low, lift)
+        high = Math.max(high, lift)
         for (let i = start; i < end; i++) {
           position.setY(i, rest[i] + lift)
-          anchor.setY(i, ties[4 * i + 1] + lift)
+          anchor.setY(i, base + lift)
         }
       }
+      for (const { first, site } of beads) {
+        const x = position.getX(first),
+          z = position.getZ(first)
+        site.radius = geometry.attributes.uv.getY(first) * item.scale
+        site.point.set(
+          item.x + (c * x + s * z) * item.scale,
+          centre + item.y + position.getY(first) * item.scale + 0.93 * site.radius,
+          item.z + (c * z - s * x) * item.scale,
+        )
+        site.gain = Math.min(1, item.scale ** 2 / 0.23)
+        const dx = x - anchor.getX(first),
+          dz = z - anchor.getZ(first)
+        site.axis
+          .set(c * dx + s * dz, position.getY(first) - anchor.getY(first), c * dz - s * dx)
+          .multiplyScalar(item.scale)
+        site.axis.y += 0.93 * site.radius
+      }
       position.needsUpdate = anchor.needsUpdate = true
-      geometry.computeBoundingSphere()
+      // Only height varies. The original sphere swept through [low, high]
+      // encloses every updated tip without rescanning all vertices twice.
+      const bound = geometry.boundingSphere!.copy(crown)
+      bound.center.y += (low + high) / 2
+      bound.radius += (high - low) / 2
     }
   }
-  mesh.castShadow = id !== 'willow' && id !== 'carpet' && id !== 'pearl'
+  mesh.castShadow = id !== 'willow' && id !== 'carpet' && id !== 'pearl' && id !== 'cuba'
   mesh.receiveShadow = true
   return mesh
 }

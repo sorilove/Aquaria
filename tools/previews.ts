@@ -19,8 +19,8 @@ function exportFrame(frame: HTMLCanvasElement, name: string) {
 }
 const a = new Aquarium(document.createElement('canvas'))
 a.persist = () => {}
-a.save = { tank: 'studio', rooms: {}, quality: 'high' }
-await a.boot(() => {})
+a.save = { ...a.save, tank: 'studio', rooms: {}, quality: 'high' }
+await a.boot(() => {}, true)
 a.paused = true
 a.renderer.setAnimationLoop(null)
 const w = 808,
@@ -58,7 +58,8 @@ const gallery = new Scenery(a.art, 'studio', preset('studio'))
 const center = new T.Vector3(),
   extent = new T.Vector3()
 for (const [n, id] of propList.entries()) {
-  const item = makeItem(id, n + 1, 0, 0)
+  // Keep the same specimen for every existing tile after inserting Cuba.
+  const item = makeItem(id, n > propList.indexOf('cuba') ? n : n + 1, 0, 0)
   const prop = gallery.add(item)
   scene.add(prop)
   prop.position.set(0, 0, 0)
@@ -76,6 +77,7 @@ for (const [n, id] of propList.entries()) {
   }
   const long = ['spray', 'bridge', 'gate', 'arch', 'fan'].includes(id)
   const eye = new T.Vector3(long ? 0.18 : 0.44, id === 'air' || id === 'lamp' ? 0.82 : 0.28, 1)
+  if (id === 'cuba') eye.set(0.27, 1.13, 1)
   cam.position.copy(eye.normalize().multiplyScalar(19)).add(center)
   cam.lookAt(center)
   cam.zoom = 1.78 / edge

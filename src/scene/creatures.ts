@@ -1,6 +1,6 @@
-import { BufferAttribute, BufferGeometry } from 'three'
+import type { BufferGeometry } from 'three'
 import type { Kind } from '../world/catalog.ts'
-import { Surface } from './geometry.ts'
+import { schoolGeometry, Surface } from './geometry.ts'
 import { shrimpGeometry } from './shrimp.ts'
 import { turtle } from './turtle.ts'
 import { ray } from './ray.ts'
@@ -36,10 +36,5 @@ export function creatureGeometry(k: Kind, close = true) {
     shape = s.finish()
     shapes.set(key, shape)
   }
-  const geometry = new BufferGeometry()
-  for (const [name, attr] of Object.entries(shape.attributes))
-    geometry.setAttribute(name, new BufferAttribute(attr.array, attr.itemSize, attr.normalized))
-  geometry.setIndex(new BufferAttribute(shape.index!.array, 1))
-  geometry.boundingSphere = shape.boundingSphere!.clone()
-  return geometry
+  return schoolGeometry(shape)
 }

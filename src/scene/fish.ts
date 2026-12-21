@@ -924,7 +924,7 @@ export function fishGeometry(k: Kind, mask?: FinMask) {
   }
   geometry.userData.flank = flank
   geometry.setAttribute('anatomy', new Float32BufferAttribute(frames, 4))
-  const support = new Float32Array(body.points.length)
+  const support = new Float32Array(geometry.attributes.position.count * 3)
   for (const blade of blades) support.set(blade.support, blade.first * 3)
   geometry.setAttribute('finSupport', new Float32BufferAttribute(support, 3))
   const normal = geometry.attributes.normal

@@ -31,6 +31,7 @@ export const ko = {
   above: '수조 위에서 보기',
   exterior: '수조 외관 보기',
   closeUp: '수조 가까이 보기',
+  inspectPlant: '가까이 보기',
   pause: '일시정지',
   paused: '일시정지',
   resume: '재생',
@@ -188,6 +189,8 @@ export const ko = {
   gearAudio: '장비 소리',
   volumeHint: '모든 수조에 같은 음량이 적용돼요.',
   quality: '화질',
+  frameLimit: '초당 최대 프레임',
+  nativeRate: '제한 없음',
   qualities: {
     auto: '자동',
     high: '고화질',

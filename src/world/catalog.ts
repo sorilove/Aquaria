@@ -339,6 +339,7 @@ export const decor = {
   fern: '미크로소리움',
   carpet: '헤어그라스',
   pearl: '펄그라스',
+  cuba: '쿠바펄',
   willow: '붕어마름',
   lotus: '수련',
   moss: '자바모스',
@@ -380,6 +381,8 @@ export const propList = Object.keys(props) as Prop[]
 export const decorSections = (['vallis', 'antler', 'stone', 'pot', 'filter'] as const).map((p) =>
   propList.indexOf(p),
 )
+const plants = new Set<string>(propList.slice(0, decorSections[1]))
+export const isPlant = (id: string) => plants.has(id)
 export const isDevice = (id: Prop): id is Device => id in devices
 export const isWall = (id: Prop) => ['filter', 'pump', 'spray', 'heater'].includes(id)
 export const stones = ['sand', 'gravel', 'pebbles', 'coral'] as const

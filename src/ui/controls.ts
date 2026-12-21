@@ -1,5 +1,7 @@
 import type { Aquarium } from '../app.ts'
+import { frameLimit } from '../frameRate.ts'
 import { isDevice } from '../world/catalog.ts'
+import { Resources, roomResources } from '../scene/resources.ts'
 import { isLanguage, languageSettings, type Language } from '../language.ts'
 import { localizeDocument } from './locales/index.ts'
 import type { Kind, Tank, Prop, Settings } from '../world/catalog.ts'
@@ -268,6 +270,7 @@ export class Controls {
     $('.content').scrollTop = scroll
   }
   open(p: Page) {
+    this.pageRevision++
     this.page = p
     if ((p === 'decor' || p === 'gear') && this.app.rig.mode === 'display') {
       this.app.rig.home(true)
@@ -317,7 +320,54 @@ export class Controls {
       this.toast(this.app.text.soundError)
     }
   }
-  private async action(token: string) {
+  private loading?: Promise<void>
+  private pageRevision = 0
+  private async action(token: string): Promise<void> {
+    const [cmd, arg] = token.split(':')
+    // A new destination or a different object supersedes an outstanding
+    // choice. Fish +/- taps are cumulative and stay in arrival order.
+    if (['tank', 'add', 'select', 'placed', 'tab'].includes(cmd)) this.pageRevision++
+    if (!['tank', 'reset', 'more', 'less', 'add', 'delete', 'background', 'floor'].includes(cmd))
+      return this.apply(token)
+    // Queue repeated increments during the first decode. A late request
+    // must never dispose the files another edit is about to use.
+    const revision = this.pageRevision
+    const panel = $('#panel')
+    const cancelled = () =>
+      revision !== this.pageRevision || panel !== $('#panel') || (cmd === 'reset' && !this.ask)
+    while (this.loading) await this.loading
+    if (cancelled()) return
+    const a = this.app
+    let files = new Resources()
+    if (cmd === 'tank') files = a.resources(arg as Tank)
+    if (cmd === 'reset') files = a.resources(a.tank, true)
+    if (cmd === 'more') files.animal(arg as Kind)
+    if (cmd === 'add') files.prop(arg as Prop)
+    if (cmd === 'background') files.backdrop(arg)
+    if (cmd === 'floor')
+      files = roomResources(a.tank, {
+        ...a.room,
+        settings: { ...a.settings, floor: arg as Settings['floor'] },
+      })
+    if (a.art.missing(files)) {
+      panel.setAttribute('aria-busy', 'true')
+      let failed = false
+      this.loading = a.art.load(undefined, files).catch(() => {
+        failed = true
+      })
+      await this.loading
+      this.loading = undefined
+      panel.removeAttribute('aria-busy')
+      if (failed || cancelled()) {
+        a.art.retain(a.resources(a.tank))
+        if (failed && !cancelled()) this.toast(a.text.failed)
+        return
+      }
+    }
+    await this.apply(token)
+    a.art.retain(a.resources(a.tank))
+  }
+  private async apply(token: string) {
     const a = this.app,
       rig = a.rig,
       s = a.settings,
@@ -399,10 +449,12 @@ export class Controls {
         }
         a.optics.reset()
         break
+      case 'inspectPlant':
       case 'dive':
         this.open('')
         this.dismiss()
         rig.dive()
+        if (cmd === 'inspectPlant' && item) rig.lookAtPlant(item, a.life)
         this.hint(matchMedia('(pointer:coarse),(max-width:760px)').matches ? t.diveTouch : t.diveKeys)
         break
       case 'leave':
@@ -503,6 +555,10 @@ export class Controls {
         a.save.quality = arg as Quality
         a.resize()
         a.persist()
+        this.paint(true)
+        break
+      case 'frameLimit':
+        a.setFrameLimit(frameLimit(Number(arg)))
         this.paint(true)
         break
       case 'fps':
@@ -689,6 +745,7 @@ export class Controls {
         if (this.page === 'decor' || this.page === 'gear') {
           const pick = a.pickItem(x, y)
           if (pick && isDevice(pick.id) === (this.page === 'gear')) {
+            this.pageRevision++
             a.select(pick)
             this.paint()
             this.sync()

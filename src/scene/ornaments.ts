@@ -14,12 +14,6 @@ export function ornament(art: Assets, item: Item, tank: Tank = 'studio') {
   if (item.id === 'anchor') return anchor(art, item, tank)
   if (item.id === 'chest') return chest(art, item, tank)
   const kit = new Kit(art)
-  const rock = aged(art, 'granite', item.uid)
-  const limestone = aged(art, 'stone', item.uid)
-  const bronze = aged(art, 'brass', item.uid)
-  const dark = aged(art, 'iron', item.uid)
-  const copper = aged(art, 'lacquer', item.uid)
-  const r = rng(item.uid * 436)
   const id = item.id
   if (id === 'pot') {
     const pot = art.stones.pot[0].clone()
@@ -29,8 +23,12 @@ export function ornament(art: Assets, item: Item, tank: Tank = 'studio') {
     pot.position.set(0, 0.46, 0)
     pot.rotation.set(1.19, -0.27, -0.49, 'ZXY')
     kit.group.add(pot)
+    return kit.finish()
   }
+  const rock = aged(art, 'granite', item.uid)
+  const r = rng(item.uid * 436)
   if (id === 'toro') {
+    const bronze = aged(art, 'brass', item.uid)
     kit.lathe(
       rock,
       [0, 0, 0],
@@ -131,6 +129,9 @@ export function ornament(art: Assets, item: Item, tank: Tank = 'studio') {
     )
   }
   if (id === 'gate') {
+    const bronze = aged(art, 'brass', item.uid)
+    const dark = aged(art, 'iron', item.uid)
+    const copper = aged(art, 'lacquer', item.uid)
     const rope = aged(art, 'rope', item.uid)
     for (const side of [-1, 1]) {
       const x = side * 1.692
@@ -189,6 +190,7 @@ export function ornament(art: Assets, item: Item, tank: Tank = 'studio') {
     }
   }
   if (id === 'bridge') {
+    const limestone = aged(art, 'stone', item.uid)
     for (let i = 0; i < 21; i++) {
       const t = (i - 10) / 10
       const y = 1.22 - 1.11 * t * t
@@ -231,6 +233,7 @@ export function ornament(art: Assets, item: Item, tank: Tank = 'studio') {
     }
   }
   if (id === 'arch' || id === 'column') {
+    const limestone = aged(art, 'stone', item.uid)
     const column = (x: number, h: number, k: number) => {
       kit.box(rock, [x, 0.129, 0], [1.346, 0.416, 1.337], 0.068)
       kit.lathe(

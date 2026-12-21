@@ -24,7 +24,8 @@ Build a 3D aquarium in your browser, then dive in. Swim alongside a discus or ta
 - **Follow a fish** — Select an animal, then choose **Follow**. In the **Coral Reef** tank, compare how an ocellaris clownfish and a yellow tang use their fins to stay in place.
 - **Dive underwater** — Press **V** and swim toward an air stone. Listen to how the sound changes as you approach the bubbles and turn the camera. Under **Settings → Sound**, you can adjust the volume of the water, bubbles, and equipment separately.
 - **Play with light and ripples** — Press **N** to darken the room and **T** to look down at the tank. Tap the surface to make ripples and hear a splash where you touched the water.
-- **Design your own tank** — Start with one of six preset tanks or an empty tank. Pick from 29 species, including fish, turtles, seahorses, and shrimp. Decorate with a selection of 30 plants and ornaments, then add filters, lights, or other equipment from seven available types. To use your own photo as a backdrop, go to **Settings → General → Background & substrate**.
+- **[Look closely at dwarf baby tears](docs/cuba.jpg)** — Watch oxygen bubbles form on the tiny leaves at the front of a new **Highlands** tank. In a saved tank, choose **Décor → Plants → Dwarf baby tears** and select **View up close**.
+- **Design your own tank** — Start with one of six preset tanks or an empty tank. Pick from 29 species, including fish, turtles, seahorses, and shrimp. Decorate with a selection of 31 plants and ornaments, then add filters, lights, or other equipment from seven available types. To use your own photo as a backdrop, go to **Settings → General → Background & substrate**.
 
 ## Controls
 
@@ -42,6 +43,8 @@ Build a 3D aquarium in your browser, then dive in. Swim alongside a discus or ta
 On a touchscreen, pinch to zoom. Underwater, use the joystick on the left to swim and the buttons on the right to move up or down.
 
 Aquaria saves your tank layout and volume levels in the current browser. To return to the same tank, open the same URL or file path in that browser. Some browsers restrict storage for local files. If the animation stutters, choose **Settings → General → Quality → Power saving**.
+
+For long viewing sessions, choose **30 fps** or **60 fps** under **Settings → General → Frame rate limit**. The default is **Unlimited**. At 30 fps, motion may look less smooth. Your quality setting and simulation speed stay the same.
 
 ## Development
 

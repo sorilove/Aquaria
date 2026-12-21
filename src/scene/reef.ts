@@ -69,9 +69,12 @@ function specimen(art: Assets, it: Item) {
 export function reefObject(art: Assets, it: Item) {
   const { id, uid } = it
   const r = rng(567 + uid * 223)
-  const g = new Surface()
-  let soft = false
   if (id === 'antler' || id === 'brain') return specimen(art, it)
+  // Fans sway from their position alone. Only anemones read an
+  // individual weight and phase. Neither looks up a surface atlas.
+  const soft = id === 'anemone'
+  const fan = id === 'fan'
+  const g = new Surface({ uv: !soft && !fan, flexSize: soft ? 2 : 0 })
   if (id === 'fan') {
     // The four intervals on each short branch use a length table eight
     // times as fine as its rings. The number of branches and buds is fixed.
@@ -350,7 +353,6 @@ export function reefObject(art: Assets, it: Item) {
     }
   }
   if (id === 'anemone') {
-    soft = true
     const skin = col([0x664082, 0xb35044, 0x747e3b, 0xa3465f][uid % 4])
     const tip = col([0x84efe4, 0xffca70, 0xf984bf, 0xff9689][uid % 4])
     const mid = col([0x959bde, 0xe3805c, 0xafc774, 0xeb806e][uid % 4])
@@ -451,7 +453,6 @@ export function reefObject(art: Assets, it: Item) {
       })
     }
   }
-  const fan = id === 'fan'
   const sponge = id === 'sponge'
   const m = new T.MeshStandardMaterial({
     side: T.DoubleSide,
@@ -557,7 +558,9 @@ export function reefObject(art: Assets, it: Item) {
         uniform highp sampler3D currents,previous;
         uniform float frameMix;
         uniform vec3 bounds,origin;
-        attribute vec4 flex;
+        #ifndef LACE_FAN
+          attribute vec2 flex;
+        #endif
         varying vec3 pedicle;
       ` +
         s.vertexShader.replace(
@@ -584,5 +587,5 @@ export function reefObject(art: Assets, it: Item) {
         )
     }
   }
-  return new T.Mesh(g.finish(soft || fan), m)
+  return new T.Mesh(g.finish(), m)
 }

@@ -133,7 +133,16 @@ test('Language persists across tanks and older saves retain their rooms, quality
     for (const value of [...languageList, undefined, null, 'fr', 'constructor', '__proto__', ['en']]) {
       saved = JSON.stringify({ ...old, language: value })
       const manual = languageList.includes(value)
-      assert.deepEqual(restore(), { ...old, language: manual ? value : 'zh-CN', autoLanguage: !manual })
+      assert.deepEqual(restore(), {
+        ...old,
+        frameLimit: 0,
+        language: manual ? value : 'zh-CN',
+        autoLanguage: !manual,
+      })
+    }
+    for (const value of [30, 60, undefined, -1, '30', 300, 0]) {
+      saved = JSON.stringify({ ...old, frameLimit: value })
+      assert.equal(restore().frameLimit, value === 30 || value === 60 ? value : 0)
     }
     saved = 'invalid JSON'
     assert.equal(restore().language, 'zh-CN')

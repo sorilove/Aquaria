@@ -186,6 +186,7 @@ export class WaterField {
   private light = new T.Scene()
   private camera = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private lastShape = -1
+  private still = false
   private lastLight = -1
   private lightValid = false
   uniforms = {
@@ -242,7 +243,15 @@ export class WaterField {
     this.lastShape = this.lastLight = -1
     this.lightValid = false
   }
-  render(r: T.WebGLRenderer, source: SurfaceWaves, t: number, high: boolean, caustics: boolean, dt: number) {
+  render(
+    r: T.WebGLRenderer,
+    source: SurfaceWaves,
+    t: number,
+    high: boolean,
+    caustics: boolean,
+    dt: number,
+    still = false,
+  ) {
     if (this.source !== source) {
       this.source = source
       this.revision = -1
@@ -253,8 +262,15 @@ export class WaterField {
     // of an older view across the glass.
     const age = t - this.lastShape
     this.uniforms.slopeSpan.value =
-      high && dt > 0 && this.lastShape >= 0 && age > 0 && age < 0.147 ? Math.min(1, 1 / (104 * dt)) : 0
-    if (t !== this.lastShape) {
+      !still && high && dt > 0 && this.lastShape >= 0 && age > 0 && age < 0.147
+        ? Math.min(1, 1 / (104 * dt))
+        : 0
+    // With zero waves the edge meniscus is the only remaining height
+    // signal. It and the three refracted light planes are time invariant.
+    if (still !== this.still) this.lightValid = false
+    const unchanged = still && this.still && this.lastShape >= 0
+    if (!unchanged && (t !== this.lastShape || still !== this.still)) {
+      this.still = still
       const prev = this.relief
       this.relief = this.history
       this.history = prev
@@ -269,7 +285,7 @@ export class WaterField {
       r.setRenderTarget(this.relief)
       r.render(this.shape, this.camera)
     }
-    if (caustics && (!this.lightValid || t - this.lastLight >= (high ? 0.015 : 0.048))) {
+    if (caustics && (!this.lightValid || (!unchanged && t - this.lastLight >= (high ? 0.015 : 0.048)))) {
       this.lastLight = t
       this.lightValid = true
       r.setRenderTarget(this.focus)
